@@ -39,7 +39,14 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
-      - run: npx electron-builder --win --publish always -c.publish.provider=github -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }} -c.publish.releaseType=release
+      - run: npm test
+      # Build first, publish after: electron-builder's own parallel uploads can each try to create the release.
+      - run: npx electron-builder --win --publish never -c.publish.provider=github -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }}
         shell: bash
+      # gh keeps the release a draft until every file is uploaded, so installed copies never see half of one.
+      - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          gh release create "v$v" "dist/Headquarters-Setup-$v.exe" "dist/Headquarters-Setup-$v.exe.blockmap" dist/latest.yml --target "$GITHUB_SHA" --title "$v" --notes "Headquarters $v"
