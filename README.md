@@ -4,15 +4,13 @@ One launcher for the PC games you own, with an interface you can rebuild. Window
 
 ## Install
 
-Download `Headquarters-Setup-x.y.z.exe` from the [releases page](https://github.com/triixgg/headquarters-releases/releases/latest) and run it. It isn't signed, so Windows SmartScreen may warn the first time: choose More info, then Run anyway. After that it updates itself: it checks a few times a day, downloads in the background, and installs when you close or restart it.
+Download `Headquarters-Setup-x.y.z.exe` from this repository's Releases page and run it. It isn't signed, so Windows SmartScreen may warn the first time: choose More info, then Run anyway. After that it updates itself: it checks a few times a day, downloads in the background, and installs when you close or restart it.
 
 To run from the source instead, install Node.js LTS and double-click `Start Headquarters.bat`. That copy doesn't update itself.
 
 ## Release a new version
 
-Raise `version` in `package.json` and push to `main`. GitHub runs the tests, builds the installer and publishes it. Installed copies pick it up from there.
-
-This code can stay private. The installers go to the public repository `headquarters-releases`, because installed copies can't sign in to GitHub. Publishing there uses a fine-grained token with **Contents: Read and write** on `headquarters-releases` only, saved in this repository as the Actions secret `RELEASES_TOKEN`. If a release fails with a sign-in error, the token has probably expired: make a new one and replace the secret.
+Raise `version` in `package.json` and push to `main`. GitHub runs the tests, builds the installer and publishes it. Installed copies pick it up from there. The repository must be public for updates to work.
 
 To try the interface without installing anything, open `ui/index.html` in a browser. It uses invented games.
 
