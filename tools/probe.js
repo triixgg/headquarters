@@ -17,9 +17,8 @@ app.whenReady().then(async () => {
   const add = (bits) => (w) => ps(`$h=[IntPtr]${id(w)};$v=[N.U]::GetL($h,-16).ToInt64() -bor ${bits};[void][N.U]::SetL($h,-16,[IntPtr]$v);[N.U]::SetWindowPos($h,[IntPtr]::Zero,0,0,0,0,0x37)`);
   const see = { transparent: true, ...over };
   const modes = {
-    ordinary: [{}], 'hidden title': [over], transparent: [see],
-    'transparent+setMaximizable': [see, async (w) => { w.setMaximizable(false); w.setMaximizable(true); }],
-    'transparent+maxbox': [see, add('0x10000')], 'transparent+maxbox+thick': [see, add('0x50000')], 'transparent+maxbox+thick+caption': [see, add('0xC50000')],
+    setResizable: [see, async (w) => { w.setResizable(false); w.setResizable(true); }], thickFrame: [{ ...see, thickFrame: true }],
+    'thick kept?': [see, async (w) => { const o = [await add('0x40000')(w)]; for (const [k, f] of Object.entries({ max: () => w.maximize(), unmax: () => w.unmaximize(), full: () => w.setFullScreen(true), unfull: () => w.setFullScreen(false), min: () => w.minimize(), restore: () => w.restore(), hide: () => w.hide(), show: () => w.show(), overlay: () => w.setTitleBarOverlay({ color: '#00000000', symbolColor: '#ff0000', height: 34 }) })) { f(); await wait(350); o.push(k, await style(w)); } return o.join(' '); }],
   };
   for (const [n, [o, fix]] of Object.entries(modes)) {
     const w = new BrowserWindow({ x: 200, y: 100, width: 600, height: 450, backgroundColor: '#00000000', ...o }); await w.loadURL(page); w.focus(); await wait(400);
