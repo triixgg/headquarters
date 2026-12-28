@@ -91,8 +91,13 @@ function start() {
   });
   win.on('session-end', () => { quitting = true; });
   if (process.platform === 'win32') {
-    // See-through windows don't maximise by themselves when their title strip is double-clicked (WM_NCLBUTTONDBLCLK).
-    win.hookWindowMessage(0x00a3, () => { if (win.isFullScreen()) return; if (frame().max) win.unmaximize(); else win.maximize(); });
+    // See-through windows don't maximise by themselves when their title strip is double-clicked. Windows reports that
+    // as a double click (0xa3) or as two presses (0xa1). Wait for the button to come up, or Windows starts a move.
+    let pressed = 0;
+    const flip = () => { pressed = 0; setTimeout(() => { if (win.isDestroyed() || win.isFullScreen()) return; if (frame().max) win.unmaximize(); else win.maximize(); }, 120); };
+    const caption = (w) => w.readUInt32LE(0) === 2; // the strip itself, not an edge or a button
+    win.hookWindowMessage(0x00a3, (w) => { if (caption(w)) flip(); });
+    win.hookWindowMessage(0x00a1, (w) => { if (!caption(w)) return; const now = Date.now(); if (now - pressed < 400) flip(); else pressed = now; });
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

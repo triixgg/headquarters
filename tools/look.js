@@ -35,6 +35,7 @@ const genres = async () => {
   await findGenres(games.map(([id, name]) => ({ id, name })), fetch, (id, g) => say('genres', games.find((x) => x[0] === id)[1], '->', g.join(', ') || '(none)'));
   say('genre lookup took', Date.now() - t, 'ms');
 };
+process.on('uncaughtException', (e) => { say('uncaught', e.stack); app.exit(1); });
 process.on('unhandledRejection', (e) => { console.error(e); app.exit(1); });
 app.whenReady().then(async () => {
   await Promise.all([wait(2500), genres()]);
@@ -78,4 +79,6 @@ app.whenReady().then(async () => {
   app.exit(0);
 });
 app.on('will-quit', (e) => e.preventDefault());
+const hook = BrowserWindow.prototype.hookWindowMessage;
+BrowserWindow.prototype.hookWindowMessage = function (n, f) { return hook.call(this, n, (w, l) => { say('message', n.toString(16), w.toString('hex')); f(w, l); }); };
 require('../src/main.js');
