@@ -1,0 +1,197 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), Module = require('node:module');
+const { parseVdf } = require('../src/vdf');
+const { scanAll, splitArgs } = require('../src/scanners');
+const { EMPTY, SCRIPT } = require('../src/probe');
+const { BASE, PRESETS, normalizeTheme, textContrast } = require('../ui/theme');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'headquarters-'));
+const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+const vdfPath = (p) => p.replace(/\\/g, '\\\\'); // Steam doubles the backslashes in Windows paths
+const acf = (id, name, flags = 4) => `"AppState"\n{\n "appid" "${id}"\n "name" "${name}"\n "StateFlags" "${flags}"\n "installdir" "${name}"\n "LastPlayed" "1700000000"\n}`;
+
+function world() {
+  const root = tmp(), steam = path.join(root, 'Steam'), lib2 = path.join(root, 'lib2'), pd = path.join(root, 'pd'), ea = path.join(root, 'ea');
+  put(path.join(steam, 'config/loginusers.vdf'), '"users"{ "76561197960265729"{ "MostRecent" "0" } "76561197960265738"{ "MostRecent" "1" } }');
+  put(path.join(steam, 'steamapps/libraryfolders.vdf'), `"libraryfolders"{ "0"{ "path" "${vdfPath(steam)}" } "1"{ "path" "${vdfPath(lib2)}" } }`);
+  put(path.join(steam, 'steamapps/appmanifest_10.acf'), acf(10, 'Alpha'));
+  put(path.join(steam, 'steamapps/appmanifest_228980.acf'), acf(228980, 'Steamworks Common Redistributables'));
+  put(path.join(lib2, 'steamapps/appmanifest_20.acf'), acf(20, 'Beta \\"Quoted\\"', 1026));
+  put(path.join(steam, 'userdata/10/config/localconfig.vdf'), '"UserLocalConfigStore"{"Software"{"Valve"{"Steam"{"apps"{"10"{"LastPlayed" "1750000000" "Playtime" "90"}}}}}}');
+  const m = (o) => JSON.stringify({ AppCategories: ['public', 'games'], CatalogNamespace: 'ns', CatalogItemId: 'item', InstallLocation: 'C:\\G', ...o });
+  const man = path.join(pd, 'Epic/EpicGamesLauncher/Data/Manifests');
+  put(path.join(man, 'a.item'), `\uFEFF${m({ AppName: 'Fern', DisplayName: 'Fern Gully', MainGameAppName: 'Fern' })}`);
+  put(path.join(man, 'b.item'), m({ AppName: 'FernDLC', DisplayName: 'Fern DLC', MainGameAppName: 'Fern' }));
+  put(path.join(man, 'c.item'), m({ AppName: 'UE', DisplayName: 'Engine', AppCategories: ['engines'] }));
+  put(path.join(man, 'd.item'), '{broken');
+  put(path.join(pd, 'Epic/EpicGamesLauncher/Data/Catalog/catcache.bin'), Buffer.from(JSON.stringify([
+    { id: 'item', namespace: 'ns', title: 'Fern Gully', categories: [{ path: 'games' }], releaseInfo: [{ appId: 'Fern' }], keyImages: [{ type: 'DieselGameBoxTall', url: 'https://x/y.jpg' }] },
+    { id: 'i2', namespace: 'n2', title: 'Owned Only', categories: [{ path: 'games' }], releaseInfo: [{ appId: 'Own', platform: ['Windows'] }] },
+    { id: 'i3', namespace: 'n2', title: 'Extra', categories: [{ path: 'games' }, { path: 'addons' }], releaseInfo: [{ appId: 'X' }] },
+  ])).toString('base64'));
+  put(path.join(ea, '__Installer/installerdata.xml'), '<x><contentIDs><contentID>71715</contentID><contentID>71715_pc</contentID></contentIDs><gameTitle locale="en_US">Speed</gameTitle></x>');
+  const probe = { ...EMPTY, steam,
+    xbox: [{ aumid: 'P_1!Game', pfn: 'P_1', package: 'Studio.WildAcre', startName: '', title: 'ms-resource:Name', path: '/x', logo: 'l.png' }],
+    gog: [{ id: '5', name: 'Old Game', exe: 'C:\\g.exe', args: '-a "b c"', path: 'C:\\', cwd: '' }, { id: '6', name: 'DLC', exe: 'x', dependsOn: '5' }],
+    ubisoft: [{ id: '4', path: 'C:/Games/Harbour/' }], ea: [{ key: 'speed', name: '', path: ea }],
+    uninstall: [{ name: 'Battle.net', publisher: 'Blizzard Entertainment', path: '/bn', uninstall: '--uid=battle.net' }, { name: 'Hearthstone', publisher: 'Blizzard Entertainment', path: '/hs', uninstall: '"x.exe" --lang=enUS --uid=hs_beta' }] };
+  return { root, probe, programData: pd };
+}
+
+test('reads Valve files with comments, escapes and odd casing', () => {
+  const v = parseVdf('// hi\n"Root"\n{\n "Path" "C:\\\\Games" // note\n "Sub" { "a" "1" }\n}');
+  assert.equal(v.root.path, 'C:\\Games'); assert.equal(v.root.sub.a, '1');
+});
+
+test('finds games in every store', async () => {
+  const { games, stores } = await scanAll(world());
+  const g = Object.fromEntries(games.map((x) => [x.id, x]));
+  assert.deepEqual(Object.keys(g).sort(), ['battlenet:hs_beta', 'ea:71715', 'epic:Fern', 'epic:Own', 'gog:5', 'steam:10', 'steam:20', 'ubisoft:4', 'xbox:P_1']);
+  assert.equal(g['steam:10'].playMinutes, 90); assert.equal(g['steam:10'].lastPlayed, 1750000000000);
+  assert.equal(g['steam:20'].name, 'Beta "Quoted"'); assert.equal(g['steam:20'].installed, false);
+  assert.equal(g['epic:Fern'].installed, true); assert.equal(g['epic:Fern'].cover.urls[0], 'https://x/y.jpg');
+  assert.equal(g['epic:Fern'].launch.url, 'com.epicgames.launcher://apps/ns%3Aitem%3AFern?action=launch&silent=true');
+  assert.equal(g['epic:Own'].installed, false);
+  assert.equal(g['xbox:P_1'].name, 'Wild Acre'); assert.equal(g['ubisoft:4'].name, 'Harbour'); assert.equal(g['ea:71715'].name, 'Speed');
+  assert.deepEqual(g['battlenet:hs_beta'].launch.args, ['--exec=launch WTCG']);
+  assert.ok(Object.values(stores).every((s) => s.ok));
+});
+
+test('a Steam key adds owned games; a bad key keeps installed ones and never leaks', async () => {
+  const w = world(), key = 'A'.repeat(32);
+  const good = await scanAll({ ...w, steamKey: key, fetch: async (u) => { assert.match(u, /steamid=76561197960265738/); return { ok: true, json: async () => ({ response: { games: [{ appid: 10, name: 'Alpha', playtime_forever: 500 }, { appid: 99, name: 'Owned', playtime_forever: 0 }] } }) }; } });
+  const a = good.games.find((g) => g.id === 'steam:10');
+  assert.equal(a.playMinutes, 500); assert.equal(a.installed, true);
+  assert.equal(good.games.find((g) => g.id === 'steam:99').installed, false);
+  const bad = await scanAll({ ...w, steamKey: key, fetch: async () => { throw new Error(`failed ${key}`); } });
+  assert.ok(bad.games.some((g) => g.id === 'steam:10')); assert.ok(!bad.stores.steam.message.includes(key));
+});
+
+test('details', () => {
+  assert.deepEqual(splitArgs('-a "b c" --x="y z"'), ['-a', 'b c', '--x=y z']);
+  assert.ok(!SCRIPT.includes('"'), 'the PowerShell script is passed as one argument, so no double quotes');
+});
+
+test('themes: presets are readable and imports are made safe', () => {
+  for (const p of PRESETS) { const c = textContrast(normalizeTheme(p)); assert.ok(c >= 4.5, `${p.name} ${c}`); }
+  assert.equal(new Set(PRESETS.map((p) => p.name)).size, PRESETS.length);
+  const t = normalizeTheme({ colors: { bg: 'url(x)' }, cardSize: 9e9, nav: '__proto__', bgImage: 'https://evil/x.png', sections: [null, { view: 'nope', limit: -4 }] });
+  assert.equal(t.colors.bg, BASE.colors.bg); assert.equal(t.cardSize, 420); assert.equal(t.nav, 'left'); assert.equal(t.bgImage, '');
+  assert.deepEqual(t.sections, [{ title: '', source: 'all', view: 'covers', limit: 0 }]);
+});
+
+test('main process: scan, edit, launch and add a game (Electron stubbed)', async () => {
+  const w = world(), exe = path.join(w.root, 'my game.exe');
+  let user = path.join(w.root, 'user');
+  put(exe, '');
+  put(path.join(w.root, 'Spindle/spindle.json'), JSON.stringify({ user: { 'steam:20': { fav: true } } }));
+  const on = {}, pushed = [], h = {}, opened = [], frame = {};
+  let chosen = exe; const asked = [], jpg = Uint8Array.from([0xff, 0xd8, 1]).buffer;
+  class Win { constructor() { this.webContents = { mainFrame: frame, setWindowOpenHandler() {}, on() {}, send: (n, s) => pushed.push(s) }; } once() {} on(n, f) { on[n] = f; } loadFile() {} isDestroyed() { return false; } hide() { opened.hidden = true; } isFullScreen() { return true; } }
+  const stub = {
+    app: { requestSingleInstanceLock: () => true, on() {}, whenReady: () => Promise.resolve(), isPackaged: false, getVersion: () => '1.2.3', getPath: (n) => (n === 'appData' ? w.root : user), setPath: (_n, p) => { user = p; }, quit() {} }, BrowserWindow: Win, Menu: { setApplicationMenu() {}, buildFromTemplate() {} },
+    dialog: { showOpenDialog: async () => ({ canceled: !chosen, filePaths: [chosen] }) }, ipcMain: { handle: (n, f) => { h[n] = f; } }, net: { isOnline: () => true, fetch: async (u) => { asked.push(u); return u === 'https://x/y.jpg' ? { ok: true, arrayBuffer: async () => jpg } : /storesearch/.test(u) && /old%20game/.test(u) ? { ok: true, json: async () => ({ items: [{ type: 'app', name: 'Old Game 2', id: 1 }, { type: 'app', name: 'Old Game®', id: 7 }] }) } : /apps\/7\//.test(u) ? { ok: true, arrayBuffer: async () => jpg } : { ok: false }; } }, Tray: class { setToolTip() {} setContextMenu() {} on() {} destroy() {} }, protocol: { registerSchemesAsPrivileged() {}, handle: (_n, f) => { h.cover = f; } },
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s).reverse(), decryptString: (b) => Buffer.from(b).reverse().toString() },
+    shell: { openExternal: async (u) => { opened.push(u); }, openPath: async () => '' },
+  };
+  const load = Module._load;
+  Module._load = (n, ...a) => (n === 'electron' ? stub : n === './probe' ? { EMPTY, probe: async () => w.probe } : load(n, ...a));
+  process.env.ProgramData = w.programData;
+  try { require('../src/main'); } finally { Module._load = load; }
+  await new Promise((r) => setTimeout(r, 20));
+  const call = (n, ...a) => h[n]({ senderFrame: frame }, ...a);
+  assert.deepEqual((await call('load')).value.games, []);
+  const s = (await call('scan')).value;
+  assert.equal(s.games.length, 9); assert.ok(s.games.find((g) => g.id === 'steam:20').fav, 'data from before the rename is kept'); assert.ok(!('launch' in s.games[0]));
+  await new Promise((r) => setTimeout(r, 60));
+  const pic = async (id) => (await h.cover({ url: `cover://g/${encodeURIComponent(id)}` })).status;
+  assert.equal(await pic('epic:Fern'), 200); assert.equal(await pic('gog:5'), 200, 'found by exact title on Steam'); assert.equal(await pic('epic:Own'), 404);
+  assert.ok(pushed.at(-1).games.find((g) => g.id === 'gog:5').cover);
+  assert.equal((await call('update', 'gog:5', { baseHours: '12.5' })).value.games.find((g) => g.id === 'gog:5').playMinutes, 750);
+  let kept = false; on.close({ preventDefault: () => { kept = true; } }); assert.equal(kept, false, 'closes normally when nothing is running');
+  await call('play', 'epic:Fern'); on.close({ preventDefault: () => { kept = true; } }); assert.ok(kept && opened.hidden, 'stays in the tray after starting a game'); assert.match(opened[0], /^com\.epicgames/);
+  await call('install', 'epic:Own'); assert.match(opened[1], /action=install/);
+  const u = (await call('update', 'steam:10', { name: 'Renamed', tags: ['x', 'x', ' '], fav: 1 })).value.games.find((g) => g.id === 'steam:10');
+  assert.equal(u.name, 'Renamed'); assert.deepEqual(u.tags, ['x']);
+  assert.match((await call('play', 'nope')).error, /no longer in your library/);
+  const added = (await call('addManual')).value; assert.ok(added.games.some((g) => g.name === 'my game'));
+  await call('update', 'steam:10', { name: '' });
+  assert.equal((await call('scan')).value.games.find((g) => g.id === 'steam:10').fav, true, 'edits survive a rescan');
+  assert.match((await call('setSteamKey', 'short')).error, /32 letters/);
+  assert.equal((await h.load({ senderFrame: {} })).error, 'Blocked.');
+  const saved = fs.readFileSync(path.join(w.root, 'Spindle/spindle.json'), 'utf8'); assert.ok(JSON.parse(saved).manual.length === 1);
+});
+
+test('new Epic launcher: installs, titles, covers and hours', async () => {
+  const w = world(), lad = path.join(w.root, 'lad'), d = path.join(lad, 'com.epicgames.eglv2'), dir = path.join(w.root, 'Fortnite'), gone = path.join(w.root, 'gone');
+  fs.mkdirSync(dir);
+  const line = (o) => JSON.stringify({ namespace: 'fn', itemId: 'F1', artifactId: 'Fortnite', dir, complete: true, ...o });
+  put(path.join(d, 'installations.jsonl'), ['{"version":1,"entries":3}', line({ installationId: 'a', dir: gone }), line({ installationId: 'a', launchExecutable: 'Bin/FortniteLauncher.exe' }),
+    line({ installationId: 'b', artifactId: 'Dead' }), '{"installationId":"b","deleted":true}', line({ installationId: 'c', artifactId: 'Dlc', parentInstallationId: 'a' }), '{torn'].join('\n'));
+  put(path.join(d, 'cache/prod/catalog-cache.json'), JSON.stringify({ items: {
+    F1: { item: { title: 'Fortnite', keyImages: [{ type: 'DieselGameBoxTall', url: 'https://x/f.jpg' }], categories: [{ path: 'games' }], releaseInfo: null } },
+    item: { item: { title: 'Fern Gully', keyImages: [{ type: 'DieselGameBox', url: 'https://x/wide.jpg' }, { type: 'DieselGameBoxTall', url: 'https://x/new.jpg' }], categories: [{ path: 'games' }] } } } }));
+  fs.rmSync(path.join(w.programData, 'Epic/EpicGamesLauncher/Data/Catalog'), { recursive: true });
+  const run = async (playtime) => {
+    put(path.join(d, 'cache/prod/account/x/playtime-cache.json'), JSON.stringify(playtime));
+    const { games } = await scanAll({ ...w, localAppData: lad });
+    return Object.fromEntries(games.filter((g) => g.store === 'epic').map((g) => [g.id, g]));
+  };
+  let g = await run([{ accountId: 'x', artifactId: 'Fortnite', totalTime: 7200 }]);
+  assert.deepEqual(Object.keys(g).sort(), ['epic:Fern', 'epic:Fortnite']);
+  assert.equal(g['epic:Fortnite'].name, 'Fortnite'); assert.equal(g['epic:Fortnite'].playMinutes, 120); assert.equal(g['epic:Fortnite'].cover.urls[0], 'https://x/f.jpg');
+  assert.equal(g['epic:Fern'].cover.urls[0], 'https://x/new.jpg', 'classic manifest + new catalogue still gets art');
+  g = await run({ entries: { Fern: { totalTime: 600 } } }); assert.equal(g['epic:Fern'].playMinutes, 10);
+  g = await run({ surprise: 'new format' }); assert.equal(g['epic:Fern'].playMinutes, undefined);
+});
+
+// Layout as described by public projects that read these files. Not copied from a real PC; IDs are invented.
+test('new Epic launcher: library with nested app IDs, unfinished installs and two accounts', async () => {
+  const w = world(), lad = path.join(w.root, 'lad'), d = path.join(lad, 'com.epicgames.eglv2'), prod = path.join(d, 'cache/prod');
+  const dirs = ['done', 'half'].map((n) => path.join(w.root, n)); for (const x of dirs) fs.mkdirSync(x);
+  const entry = (o) => JSON.stringify({ namespace: 'n1', complete: true, launchExecutable: 'Game.exe', ...o });
+  put(path.join(d, 'installations.jsonl'), ['{"version":1,"writtenAt":"2026-12-01T00:00:00Z","entries":2}', entry({ installationId: '1', itemId: 'I1', artifactId: 'Done', dir: dirs[0] }), entry({ installationId: '2', itemId: 'I2', artifactId: 'Half', dir: dirs[1], complete: false })].join('\n'));
+  const item = (title) => ({ item: { title, categories: [{ path: 'public' }, { path: 'games' }, { path: 'applications' }], keyImages: [{ type: 'DieselGameBoxTall', url: `https://x/${title}.jpg` }] } });
+  put(path.join(prod, 'catalog-cache.json'), JSON.stringify({ schemaVersion: 1, locale: 'en-US', items: { I1: item('Done'), I2: item('Half'), I3: item('Owned') } }));
+  put(path.join(prod, 'account/a/library-cache.json'), JSON.stringify({ items: [{ appId: { namespaceId: 'n3', itemId: 'I3', appName: 'OwnedApp' }, title: 'Owned', owned: true }] }));
+  put(path.join(prod, 'account/a/playtime-cache.json'), JSON.stringify({ items: [{ accountId: 'a', artifactId: 'Done', totalTime: 7200 }] }));
+  put(path.join(prod, 'account/b/playtime-cache.json'), JSON.stringify({ items: [{ accountId: 'b', artifactId: 'Done', totalTime: 0 }] }));
+  const g = Object.fromEntries((await scanAll({ ...w, localAppData: lad })).games.map((x) => [x.id, x]));
+  assert.equal(g['epic:Done'].installed, true); assert.equal(g['epic:Done'].playMinutes, 120, 'a second account without hours changes nothing'); assert.equal(g['epic:Done'].cover.urls[0], 'https://x/Done.jpg');
+  assert.equal(g['epic:Half'].installed, false, 'still downloading');
+  assert.equal(g['epic:OwnedApp'].installed, false); assert.match(g['epic:OwnedApp'].install.url, /apps\/n3%3AI3%3AOwnedApp\?/);
+});
+
+test('tracker times the right game', async () => {
+  const { Tracker } = require('../src/tracker');
+  const r = tmp(), a = path.join(r, 'A'), b = path.join(r, 'B');
+  for (const f of ['A/Bin/Game.exe', 'A/Only.exe', 'A/CrashReportClient.exe', 'B/Game.exe', 'B/_CommonRedist/x.exe']) put(path.join(r, f), '');
+  let t = 0, procs = [], files = {}; const time = {}; let changes = 0, lookups = 0;
+  const k = new Tracker({ now: () => t, interval: 30_000, onChange: () => changes++, onTime: (id, ms) => { time[id] = (time[id] || 0) + ms; },
+    processes: async () => procs.map(([name, pid]) => ({ name, pid })), paths: async (p) => { lookups++; return new Map(p.filter((x) => files[x]).map((x) => [x, files[x]])); } });
+  await k.setGames([{ id: 'a', dir: a }, { id: 'b', dir: b }, { id: 'x', store: 'xbox', dir: 'C:\\WindowsApps\\p', exes: ['Halo.exe'] }, { id: 'm', exes: ['D:\\m\\mine.exe'] }]);
+  assert.ok(!k.byName.has('crashreportclient.exe') && !k.byName.has('x.exe'));
+  files = { 1: path.join(b, 'Game.exe'), 3: 'E:\\XboxGames\\Halo\\Content\\Halo.exe', 4: 'D:\\other\\mine.exe' };
+  procs = [['game.exe', 1], ['only.exe', 2], ['halo.exe', 3], ['mine.exe', 4], ['chrome.exe', 5]];
+  await k.tick(); t = 30_000; await k.tick(); t = 9e6; await k.tick();
+  assert.deepEqual(time, { b: 90_000, a: 90_000, x: 90_000 }, 'sleep is capped; same-named program elsewhere is ignored');
+  assert.equal(lookups, 1, 'each program is looked up once');
+  procs = []; await k.tick(); assert.equal(k.active.size, 0); assert.equal(changes, 2);
+});
+
+test('updates: download, wait, install only when asked', async () => {
+  const { startUpdates } = require('../src/updates');
+  const { EventEmitter } = require('node:events');
+  const u = new EventEmitter(); let checks = 0, installs = 0, offline = false;
+  u.checkForUpdates = async () => { checks++; if (offline) throw new Error('offline'); }; u.quitAndInstall = () => installs++;
+  const k = startUpdates({ packaged: true, load: () => u, onChange() {}, timer() {} });
+  assert.equal(checks, 1); u.emit('update-not-available'); assert.equal(k.status.state, 'current');
+  offline = true; await k.check(); assert.equal(k.status.state, 'error'); offline = false;
+  k.install(); assert.equal(installs, 0);
+  await k.check(); u.emit('update-available', { version: '9.0.0' }); u.emit('update-downloaded', { version: '9.0.0' });
+  assert.deepEqual(k.status, { state: 'ready', version: '9.0.0' });
+  const n = checks; await k.check(); assert.equal(checks, n); k.install(); assert.equal(installs, 1);
+  assert.equal(startUpdates({ packaged: false, load: () => assert.fail(), onChange() {} }).status.state, 'folder');
+});

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' cover: data:; font-src data:">
+<title>Headquarters</title>
+<link rel="stylesheet" href="style.css">
+<style id="custom-css"></style>
+</head>
+<body>
+<div id="backdrop" aria-hidden="true"></div>
+<div id="app">
+  <nav id="nav" aria-label="Library"></nav>
+  <main id="main" tabindex="-1"></main>
+  <aside id="panel" hidden></aside>
+</div>
+<dialog id="details"></dialog>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<script src="demo.js"></script>
+<script src="theme.js"></script>
+<script src="glass.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

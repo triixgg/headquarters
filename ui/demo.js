@@ -1,0 +1,40 @@
+'use strict';
+// When index.html is opened in an ordinary browser there is no app behind it,
+// so this stands in with invented games. Handy for working on the UI.
+if (!window.headquarters) {
+  const list = [
+    ['steam', 'Lanternfall', 1, 2480, 1], ['steam', 'Kiln & Quarry', 1, 940, 3], ['epic', 'Night Ferry', 1, 0, 2],
+    ['xbox', 'Meridian Drift', 1, 0, 4], ['gog', 'The Saltmarsh Letters', 1, 0, 9], ['steam', 'Hollow Orbit', 0, 3100, 40],
+    ['epic', 'Brasswing', 0, 0, 0], ['ubisoft', 'Citadel of Tides', 1, 0, 12], ['ea', 'Apex Paddock', 1, 0, 6],
+    ['battlenet', 'Runewarden', 1, 0, 20], ['steam', 'Moth Parade', 1, 125, 15], ['xbox', 'Cinder Rally', 1, 0, 0],
+    ['epic', 'Undertow Protocol', 1, 0, 28], ['gog', 'Ashen Crown II', 1, 0, 0], ['steam', 'Little Bakery Uprising', 1, 610, 7],
+    ['steam', 'Fathom Nine', 0, 0, 0], ['xbox', 'Wild Acre', 1, 0, 31], ['epic', 'Paper Admirals', 0, 0, 0],
+    ['steam', 'Tin Prophet', 1, 45, 60], ['gog', 'Vellum', 0, 0, 0], ['steam', 'Glasshouse Zero', 1, 1520, 5],
+    ['ea', 'Sunday Eleven', 1, 0, 0], ['epic', 'Overgrowth Station', 1, 0, 18], ['manual', 'Pocket Dungeon Jam', 1, 0, 2],
+    ['steam', 'Quiet Artillery', 1, 330, 90], ['xbox', 'Bramble Knights', 1, 0, 10], ['steam', 'Signal to Nowhere', 0, 0, 0],
+    ['ubisoft', 'Harbour of Wolves', 1, 0, 0], ['steam', 'Ropewalker', 1, 75, 33], ['epic', 'Dust Choir', 1, 0, 0],
+  ];
+  const day = 864e5, now = Date.now();
+  const games = list.map(([store, name, inst, mins, ago], i) => ({
+    id: `${store}:${i}`, store, name, originalName: name, installed: !!inst, canInstall: true, path: 'C:\\Games',
+    playMinutes: mins || undefined, lastPlayed: ago ? now - ago * day : 0, cover: null, tags: [2, 14, 17].includes(i) ? ['Couch co-op'] : [], fav: [0, 3, 14, 20].includes(i),
+  }));
+  const stores = Object.fromEntries(['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet'].map((s) => {
+    const g = games.filter((x) => x.store === s);
+    return [s, { ok: true, count: g.length, installed: g.filter((x) => x.installed).length, message: null }];
+  }));
+  let key = false;
+  const snap = () => ({ games: structuredClone(games), stores, scannedAt: now, hasSteamKey: key, app: { version: 'preview', state: 'folder' } });
+  const get = (id) => games.find((g) => g.id === id);
+  const ok = (fn) => async (...a) => { try { return { value: await fn(...a) }; } catch (e) { return { error: e.message }; } };
+  const demo = () => { throw new Error('This is the browser preview. It works in the installed app.'); };
+  window.headquarters = {
+    demo: true,
+    load: ok(() => ({ ...snap(), ui: null })), scan: ok(snap), saveUi: ok(() => {}),
+    play: ok((id) => { get(id).lastPlayed = Date.now(); return snap(); }), install: ok(() => {}),
+    update: ok((id, p) => { const g = get(id); Object.assign(g, p); if ('baseHours' in p) g.playMinutes = g.baseMinutes = p.baseHours * 60; if ('name' in p) g.name = p.name || g.originalName; return snap(); }),
+    setCover: ok((id, d) => { get(id).cover = d; return snap(); }),
+    setSteamKey: ok((k) => { key = !!k; return snap(); }),
+    setExe: ok(demo), addManual: ok(demo), removeManual: ok(demo), openFolder: ok(demo), openKeyPage: ok(demo), checkUpdates: ok(demo), installUpdate: ok(demo),
+  };
+}

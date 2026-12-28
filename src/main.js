@@ -1,0 +1,319 @@
+'use strict';
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell, Tray } = require('electron');
+const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+const fs = require('node:fs');
+const path = require('node:path');
+const { probe, EMPTY } = require('./probe');
+const { scanAll } = require('./scanners');
+const { JsonStore } = require('./store');
+const { Tracker } = require('./tracker');
+const { findArt, imageType } = require('./art');
+const { startUpdates } = require('./updates');
+
+const UI = path.join(__dirname, '..', 'ui', 'index.html');
+const URL_SCHEMES = new Set(['steam:', 'com.epicgames.launcher:', 'uplay:', 'origin2:']);
+const EXE = /\.(exe|lnk|bat|cmd|url)$/i;
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'cover', privileges: { standard: true, secure: true } }]);
+
+const ICON = path.join(__dirname, '..', 'ui', 'icon.png');
+
+// The app used to be called Spindle. Keep using that data folder if it's there, so
+// games, themes, hours and the encrypted Steam key all carry over untouched.
+const OLD_DATA = path.join(app.getPath('appData'), 'Spindle');
+const RENAMED = fs.existsSync(path.join(OLD_DATA, 'spindle.json'));
+if (RENAMED) app.setPath('userData', OLD_DATA);
+
+let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
+const covers = () => path.join(app.getPath('userData'), 'covers');
+const hash = (s) => createHash('sha1').update(s).digest('hex');
+const customCover = (id) => path.join(covers(), `custom-${hash(id)}.jpg`);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', showWindow);
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(start);
+}
+
+function start() {
+  db = new JsonStore(path.join(app.getPath('userData'), RENAMED ? 'spindle.json' : 'headquarters.json'),
+    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {} });
+  Menu.setApplicationMenu(null);
+  protocol.handle('cover', serveCover);
+
+  win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 720, minHeight: 520, ...db.data.bounds,
+    backgroundColor: '#17302f', title: 'Headquarters', icon: ICON, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('close', (e) => {
+    if (!win.isFullScreen() && !win.isMaximized()) { db.data.bounds = win.getBounds(); db.save(); }
+    // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
+    if (!quitting && busy()) { e.preventDefault(); hideToTray(); }
+  });
+  win.on('session-end', () => { quitting = true; });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('before-input-event', (_e, i) => {
+    if (i.type !== 'keyDown') return;
+    if (i.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    if (i.key === 'F12') win.webContents.toggleDevTools();
+  });
+  win.loadFile(UI);
+  updates = startUpdates({ packaged: app.isPackaged, onChange: () => push() });
+
+  tracker = new Tracker({
+    onTime: (id, ms) => { const u = (db.data.user[id] ??= {}); u.trackedMs = (u.trackedMs || 0) + ms; u.lastPlayed = Date.now(); db.save(); },
+    onChange: () => push(),
+  });
+  watchGames().then(() => tracker.start(() => { if (tray && !busy()) { quitting = true; app.quit(); } }));
+}
+
+// ---------- running in the background ----------
+const busy = () => tracker?.active.size > 0 || Date.now() < expectGameUntil;
+function showWindow() { if (!win) return; tray?.destroy(); tray = null; win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
+function hideToTray() {
+  win.hide();
+  if (tray) return;
+  tray = new Tray(ICON);
+  tray.setToolTip('Headquarters is timing your game');
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Headquarters', click: showWindow }, { label: 'Quit', click: () => { quitting = true; app.quit(); } }]));
+  tray.on('click', showWindow);
+}
+/** Send the latest library to the window without it asking. */
+function push() { if (win && !win.isDestroyed()) win.webContents.send('library', snapshot()); }
+
+/** Tell the tracker what to look for. Steam keeps its own hours, so it's left out. */
+function watchGames() {
+  const target = (f) => { if (!/\.lnk$/i.test(f || '')) return f; try { return shell.readShortcutLink(f).target; } catch { return null; } };
+  return tracker.setGames(allGames().filter((g) => g.installed && g.store !== 'steam').map((g) => ({
+    id: g.id, store: g.store, dir: g.store === 'manual' ? null : g.path,
+    exes: [...(g.exes || []), target(db.data.user[g.id]?.exe), target(g.launch?.exe)].filter((f) => f && base(f) !== 'battle.net.exe'),
+  })));
+}
+const base = (f) => f.split(/[\\/]/).pop().toLowerCase();
+
+// ---------- library ----------
+const allGames = () => [...db.data.games, ...db.data.manual];
+const find = (id) => {
+  const g = allGames().find((x) => x.id === id);
+  if (!g) throw new Error('That game is no longer in your library. Rescan to refresh it.');
+  return g;
+};
+/** What the UI gets: no launch commands or keys, just what it displays. */
+function snapshot() {
+  return {
+    games: allGames().map(({ launch, install, cover, epic, exes, ...g }) => {
+      const { trackedMs = 0, baseMinutes = 0, ...u } = db.data.user[g.id] || {};
+      const storeMinutes = g.playMinutes;
+      return { ...g, ...u, name: u.name || g.name, originalName: g.name, canInstall: !!install,
+        lastPlayed: Math.max(g.lastPlayed || 0, u.lastPlayed || 0),
+        // The store's own total wins unless Headquarters has counted more.
+        playMinutes: Math.max(storeMinutes || 0, baseMinutes + Math.round(trackedMs / 60_000)) || undefined, baseMinutes,
+        timedBy: storeMinutes ? 'store' : 'headquarters', playing: !!tracker?.active.has(g.id),
+        cover: cover || u.coverV || db.data.art[g.id]?.url ? `cover://g/${encodeURIComponent(g.id)}?v=${u.coverV || db.data.art[g.id]?.at || 0}` : null };
+    }),
+    stores: db.data.stores, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
+    app: { version: app.getVersion(), state: updates?.status.state, next: updates?.status.version },
+  };
+}
+
+let scanning = null;
+function scan() {
+  return (scanning ??= (async () => {
+    let p = { ...EMPTY }, warning = null;
+    try { p = await probe(); } catch (e) { warning = e.message; }
+    let steamKey = null;
+    if (db.data.steamKey) { try { steamKey = safeStorage.decryptString(Buffer.from(db.data.steamKey, 'base64')); } catch { /* other Windows user */ } }
+    const { games, stores } = await scanAll({
+      probe: p, steamKey, fetch: (u, o) => net.fetch(u, o),
+      steamRoot: path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'),
+      programData: process.env.ProgramData || 'C:\\ProgramData', localAppData: process.env.LOCALAPPDATA,
+    });
+    if (warning) for (const s of ['xbox', 'gog', 'ubisoft', 'ea', 'battlenet']) stores[s] = { ok: false, count: 0, installed: 0, message: warning };
+    // If a store couldn't be read this time, keep what we knew about it.
+    const failed = new Set(Object.keys(stores).filter((s) => !stores[s].ok));
+    db.data.games = [...games, ...db.data.games.filter((g) => failed.has(g.store))];
+    db.data.stores = stores;
+    db.data.scannedAt = Date.now();
+    db.save();
+    watchGames().catch(() => {});
+    fillCovers().catch(() => {});
+    return snapshot();
+  })().finally(() => { scanning = null; }));
+}
+
+// ---------- launching ----------
+async function run(cmd) {
+  if (cmd.url) {
+    if (!URL_SCHEMES.has(new URL(cmd.url).protocol)) throw new Error('This game has a launch link Headquarters does not recognise.');
+    return shell.openExternal(cmd.url);
+  }
+  if (cmd.aumid) return startProcess('explorer.exe', [`shell:AppsFolder\\${cmd.aumid}`]);
+  if (!fs.existsSync(cmd.exe)) throw new Error(`${cmd.exe} is missing. Rescan, or pick a new file in the game's details.`);
+  if (!/\.exe$/i.test(cmd.exe)) return openPath(cmd.exe);
+  try { return await startProcess(cmd.exe, cmd.args || [], cmd.cwd || path.dirname(cmd.exe)); }
+  catch (e) {
+    if (e.code !== 'EACCES' && e.code !== 'UNKNOWN') throw e;
+    return openPath(cmd.exe); // needs administrator approval: let Windows ask for it
+  }
+}
+async function openPath(p) { const err = await shell.openPath(p); if (err) throw new Error(err); }
+function startProcess(exe, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const c = spawn(exe, args, { cwd, detached: true, stdio: 'ignore' });
+    c.once('error', reject);
+    c.once('spawn', () => { c.unref(); resolve(); });
+  });
+}
+
+// ---------- covers ----------
+async function localImage(f) {
+  try { const b = await fs.promises.readFile(f), type = imageType(b); return type ? new Response(b, { headers: { 'content-type': type } }) : null; } catch { return null; }
+}
+const cachePath = (url) => path.join(covers(), hash(url));
+/** Download an image once. False if the address doesn't lead to one. */
+async function download(url) {
+  if (!url?.startsWith('https://')) return false;
+  if (fs.existsSync(cachePath(url))) return true;
+  try {
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) return false;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!imageType(buf)) return false;
+    fs.mkdirSync(covers(), { recursive: true });
+    fs.writeFileSync(cachePath(url), buf);
+    return true;
+  } catch { return false; }
+}
+async function serveCover(req) {
+  try {
+    const id = decodeURIComponent(new URL(req.url).pathname.slice(1));
+    const g = allGames().find((x) => x.id === id);
+    if (g) {
+      const files = [...(db.data.user[id]?.coverV ? [customCover(id)] : []), ...(g.cover?.files || [])];
+      for (const f of files) { const r = await localImage(f); if (r) return r; }
+      for (const u of [...(g.cover?.urls || []), db.data.art[id]?.url]) if (await download(u)) return (await localImage(cachePath(u))) || new Response(null, { status: 404 });
+    }
+  } catch { /* fall through to the drawn cover */ }
+  return new Response(null, { status: 404 });
+}
+/** Look online for covers the stores didn't leave on this PC. Misses are retried after a week. */
+async function fillCovers() {
+  const week = 7 * 864e5, queue = [];
+  for (const g of db.data.games) {
+    const known = db.data.art[g.id];
+    if (db.data.user[g.id]?.coverV || known?.url || (known && Date.now() - known.at < week)) continue;
+    queue.push(g);
+  }
+  let found = 0;
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let g; (g = queue.shift());) {
+      let has = false;
+      for (const f of g.cover?.files || []) if (await localImage(f)) { has = true; break; }
+      if (!has) for (const u of g.cover?.urls || []) if (await download(u)) { has = true; break; }
+      if (has) continue;
+      const url = await findArt(g, (u, o) => net.fetch(u, o), download);
+      if (url || net.isOnline()) db.data.art[g.id] = { url, at: Date.now() };
+      if (url) found++;
+    }
+  }));
+  db.save();
+  if (found) push();
+}
+
+// ---------- calls from the UI ----------
+// Errors come back as { error } so the UI can show the plain message.
+const handle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
+  if (e.senderFrame !== win.webContents.mainFrame) return { error: 'Blocked.' };
+  try { return { value: await fn(...a) }; } catch (err) { return { error: err.message }; }
+});
+const meta = (id) => { find(id); return (db.data.user[id] ??= {}); };
+const pick = async (title) => {
+  const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters: [{ name: 'Games and shortcuts', extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] }] });
+  return r.canceled ? null : r.filePaths[0];
+};
+
+handle('load', () => ({ ...snapshot(), ui: db.data.ui }));
+handle('scan', scan);
+handle('saveUi', (ui) => { db.data.ui = ui; db.save(); });
+handle('play', async (id) => {
+  const g = find(id), u = meta(id);
+  await run(u.exe ? { exe: u.exe } : g.launch);
+  u.lastPlayed = Date.now(); u.launches = (u.launches || 0) + 1;
+  if (g.store !== 'steam') expectGameUntil = Date.now() + 5 * 60_000; // store apps can take a while to start it
+  db.save();
+  return snapshot();
+});
+handle('install', (id) => { const g = find(id); if (!g.install) throw new Error('Install this one from its own store app.'); return run(g.install); });
+handle('update', (id, p) => {
+  const u = meta(id);
+  if ('fav' in p) u.fav = !!p.fav;
+  if ('hidden' in p) u.hidden = !!p.hidden;
+  if ('name' in p) u.name = String(p.name).trim().slice(0, 200) || undefined;
+  if ('baseHours' in p) u.baseMinutes = Math.round(Math.min(Math.max(Number(p.baseHours) || 0, 0), 100_000) * 60);
+  if (Array.isArray(p.tags)) u.tags = [...new Set(p.tags.map((t) => String(t).trim().slice(0, 40)).filter(Boolean))];
+  db.save();
+  return snapshot();
+});
+handle('setCover', (id, dataUrl) => {
+  const u = meta(id);
+  if (dataUrl === null) { delete u.coverV; fs.rmSync(customCover(id), { force: true }); }
+  else {
+    const m = /^data:image\/jpeg;base64,([\w+/=]+)$/.exec(dataUrl);
+    if (!m) throw new Error('That image could not be read. Try a JPG or PNG.');
+    fs.mkdirSync(covers(), { recursive: true });
+    fs.writeFileSync(customCover(id), Buffer.from(m[1], 'base64'));
+    u.coverV = Date.now();
+  }
+  db.save();
+  return snapshot();
+});
+handle('setExe', async (id, clear) => {
+  const u = meta(id);
+  if (clear) delete u.exe;
+  else { const f = await pick('Choose the file that starts this game'); if (f) u.exe = f; }
+  db.save();
+  watchGames();
+  return snapshot();
+});
+handle('addManual', async () => {
+  const f = await pick('Choose a game to add');
+  if (!f || !EXE.test(f)) return null;
+  const id = `manual:${hash(f.toLowerCase()).slice(0, 12)}`;
+  if (!db.data.manual.some((g) => g.id === id)) {
+    db.data.manual.push({ id, store: 'manual', name: path.basename(f).replace(EXE, ''), installed: true, path: path.dirname(f), launch: { exe: f, args: [], cwd: path.dirname(f) } });
+    db.save();
+    watchGames();
+  }
+  return { ...snapshot(), added: id };
+});
+handle('removeManual', (id) => {
+  db.data.manual = db.data.manual.filter((g) => g.id !== id);
+  delete db.data.user[id];
+  fs.rmSync(customCover(id), { force: true });
+  db.save();
+  return snapshot();
+});
+handle('openFolder', async (id) => { const g = find(id); if (g.path) await openPath(g.path); });
+handle('setSteamKey', (key) => {
+  if (!key) db.data.steamKey = null;
+  else {
+    if (!/^[0-9A-F]{32}$/i.test(key.trim())) throw new Error('A Steam Web API key is 32 letters and numbers. Check that you copied all of it.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't encrypt the key on this account, so it was not saved.");
+    db.data.steamKey = safeStorage.encryptString(key.trim()).toString('base64');
+  }
+  db.save();
+  return scan();
+});
+handle('checkUpdates', async () => { await updates.check(); return snapshot(); });
+handle('installUpdate', () => {
+  if (tracker.active.size) throw new Error('A game is running. The update will install when you close Headquarters.');
+  quitting = true;
+  updates.install();
+});
+handle('openKeyPage', () => shell.openExternal('https://steamcommunity.com/dev/apikey'));

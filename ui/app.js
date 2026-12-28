@@ -1,0 +1,464 @@
+'use strict';
+const api = window.headquarters;
+const $ = (s, el = document) => el.querySelector(s);
+const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {} };
+let ui = { theme: clone(BASE), saved: [] };
+const undo = [];
+
+// ---------- helpers ----------
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style') for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
+    else if (k in el && k !== 'list' && typeof v !== 'string') el[k] = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  if (t.matches(':popover-open')) t.hidePopover();
+  t.showPopover(); // top layer, so it also shows above an open dialog
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidePopover(), Math.max(3000, msg.length * 60));
+}
+async function call(name, ...args) {
+  const r = await api[name](...args);
+  if (r.error) { toast(r.error); return undefined; }
+  if (r.value?.games) take(r.value);
+  return r.value ?? null;
+}
+function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; render(); }
+let saveTimer;
+function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(flushUi, 300); }
+function flushUi() { clearTimeout(saveTimer); saveTimer = null; api.saveUi(ui); }
+addEventListener('pagehide', () => { if (saveTimer) flushUi(); });
+
+const hashOf = (s) => { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.codePointAt(0), 16777619); return x >>> 0; };
+const HUES = [['#8c2f39', '#c65b4a'], ['#1f5673', '#5fa3b8'], ['#d9a441', '#b0552f'], ['#3b4a7a', '#8b86c9'], ['#4e6e3a', '#a3b565'], ['#e4ddcb', '#b9a98a'],
+  ['#6a3d6f', '#c57ba3'], ['#22262f', '#59647a'], ['#c8603c', '#efb07b'], ['#2d7a6d', '#8fcbb0'], ['#b8c4cf', '#6f8ba3'], ['#7a4b2a', '#d19a5b']];
+function skin(g) {
+  const n = hashOf(g.originalName || g.name), [c1, c2] = HUES[n % HUES.length];
+  return { '--c1': c1, '--c2': c2, '--ink': inkOn(c1), '--store': `var(--store-${g.store})`, p: (n >>> 8) % 5 };
+}
+function ago(ms) {
+  if (!ms) return 'Never played';
+  const d = Math.floor((Date.now() - ms) / 864e5);
+  if (d < 1) return 'Today';
+  if (d < 2) return 'Yesterday';
+  if (d < 30) return `${d} days ago`;
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}
+const hours = (m) => (!m ? '' : m < 60 ? `${m} min` : `${Math.round(m / 60).toLocaleString()} h`);
+
+// ---------- choosing games ----------
+const SOURCES = { all: 'All games', installed: 'Installed', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favourites', hidden: 'Hidden' };
+const tags = () => [...new Set(state.games.flatMap((g) => g.tags || []))].sort((a, b) => a.localeCompare(b));
+function sourceNames() {
+  const o = { ...SOURCES };
+  for (const s in STORES) o[`store:${s}`] = STORES[s];
+  for (const t of tags()) o[`tag:${t}`] = `Collection: ${t}`;
+  return o;
+}
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+const SORTS = { name: byName, recent: (a, b) => b.lastPlayed - a.lastPlayed || byName(a, b), played: (a, b) => (b.playMinutes || 0) - (a.playMinutes || 0) || byName(a, b), store: (a, b) => a.store.localeCompare(b.store) || byName(a, b) };
+function pickGames(src) {
+  if (src === 'hidden') return state.games.filter((g) => g.hidden).sort(byName);
+  const v = state.games.filter((g) => !g.hidden);
+  const [kind, ...rest] = src.split(':'), arg = rest.join(':');
+  if (kind === 'recent') return v.filter((g) => g.lastPlayed).sort(SORTS.recent);
+  if (kind === 'mostplayed') return v.filter((g) => g.playMinutes).sort(SORTS.played);
+  const test = { installed: (g) => g.installed, uninstalled: (g) => !g.installed, favorites: (g) => g.fav, store: (g) => g.store === arg, tag: (g) => (g.tags || []).includes(arg) }[kind] || (() => true);
+  return v.filter(test).sort(SORTS[state.sort]);
+}
+
+// ---------- drawing games ----------
+function cover(g) {
+  const { p, ...style } = skin(g), box = h('span', { class: 'cover', style }, h('span', { class: 'art', 'data-p': String(p), 'aria-hidden': 'true' }, h('b', {}, g.name)));
+  if (g.cover) box.append(h('img', { src: g.cover, alt: '', loading: 'lazy', onload: (e) => e.target.classList.add('ok'), onerror: (e) => e.target.remove() }));
+  return box;
+}
+function item(cls, g, ...kids) {
+  const { p, ...style } = skin(g);
+  return h('button', { class: `${cls}${g.installed ? '' : ' off'} nav-item`, type: 'button', style, 'data-id': g.id, 'data-store': g.store,
+    'aria-label': `${g.name}, ${STORES[g.store]}${g.installed ? '' : ', not installed'}`, title: g.name,
+    onclick: () => (ui.theme.click === 'play' ? start(g) : openDetails(g.id)), oncontextmenu: (e) => { e.preventDefault(); openDetails(g.id); } }, ...kids);
+}
+const VIEWS = {
+  covers: (list) => h('div', { class: 'covers' }, list.map(card)),
+  row: (list) => h('div', { class: 'row' }, list.map(card)),
+  spines: (list) => h('div', { class: 'spines' }, list.map((g) => item('spine', g, h('span', { class: 't' }, g.name), cover(g)))),
+  list: (list) => h('div', { class: 'list' }, list.map((g) => item('line', g, cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 's' }, STORES[g.store]), h('span', { class: 'muted' }, ago(g.lastPlayed)), h('span', { class: 'muted' }, g.playing ? 'Playing now' : g.installed ? hours(g.playMinutes) : 'Not installed')))),
+};
+const timeNote = (g) => (g.playing ? 'Playing now' : state.sort === 'played' ? hours(g.playMinutes) || 'No hours yet' : null);
+const card = (g) => item('card', g, cover(g), h('span', { class: 'name' }, g.name), timeNote(g) && h('span', { class: 'muted time' }, timeNote(g)), h('span', { class: 'mark' }, STORES[g.store]));
+const playLabel = (g) => (g.installed ? 'Play' : g.canInstall ? 'Install' : 'Play');
+
+function section(s, home) {
+  let list = pickGames(s.source);
+  const total = list.length;
+  if (s.view === 'spotlight') {
+    const g = list[0];
+    if (!g) return home ? null : emptyNote(s.source);
+    return h('section', { class: 'section spot', 'data-source': s.source, style: { '--store': `var(--store-${g.store})` } },
+      cover(g),
+      h('div', {}, h('p', { class: 'muted' }, s.title), h('h2', {}, g.name),
+        h('p', { class: 'muted' }, `${STORES[g.store]}. ${g.lastPlayed ? `Last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'Not played yet'}${g.playMinutes ? `, ${hours(g.playMinutes)} in total` : ''}.`),
+        h('div', { class: 'acts' },
+          h('button', { class: 'btn main nav-item', type: 'button', onclick: () => start(g) }, playLabel(g)),
+          h('button', { class: 'btn nav-item', type: 'button', onclick: () => openDetails(g.id) }, 'Details'))));
+  }
+  if (s.limit) list = list.slice(0, s.limit);
+  if (!list.length && home) return null;
+  return h('section', { class: 'section', 'data-source': s.source },
+    h('header', {}, h('h2', {}, s.title), h('span', { class: 'count' }, String(total))),
+    list.length ? VIEWS[s.view](list) : emptyNote(s.source));
+}
+function emptyNote(src) {
+  const say = { favorites: 'No favourites yet. Open a game and choose Add to favourites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.' }[src] || 'No games here yet.';
+  return h('p', { class: 'empty' }, say);
+}
+
+// ---------- page ----------
+function render() { renderNav(); renderMain(); if (state.panel === 'stores' && !document.activeElement?.closest('#panel input')) renderPanel(); }
+
+function renderNav() {
+  const link = (page, label, n) => h('button', { type: 'button', class: 'nav-item', 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
+  const v = state.games.filter((g) => !g.hidden);
+  const n = (f) => v.filter(f).length;
+  $('#nav').replaceChildren(
+    h('div', { class: 'brand' }, 'Headquarters'),
+    h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favourites', n((g) => g.fav)),
+    h('div', { class: 'gap' }),
+    ...Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))),
+    ...(tags().length ? [h('div', { class: 'gap' })] : []),
+    ...tags().map((t) => link(`tag:${t}`, t, n((g) => (g.tags || []).includes(t)))),
+    ...(state.games.some((g) => g.hidden) ? [link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length)] : [])),
+    h('div', { class: 'tools' },
+      state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, h('span', {}, 'Restart to update')) : null,
+      h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, h('span', {}, 'Stores')),
+      h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('customize') }, h('span', {}, 'Customize'))));
+}
+function go(page) { state.page = page; state.q = ''; render(); $('#main').scrollTop = 0; }
+
+function renderMain() {
+  const main = $('#main'), t = ui.theme, top = main.scrollTop;
+  const rows = [...main.querySelectorAll('.row')].map((r) => r.scrollLeft);
+  const focus = document.activeElement?.dataset?.id, typing = document.activeElement?.id === 'search', caret = typing && $('#search').selectionStart;
+  const hiddenNav = t.nav === 'hidden';
+  const bar = h('div', { class: 'bar' },
+    h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } }),
+    h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
+      Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
+    h('button', { class: 'btn nav-item', type: 'button', disabled: state.scanning, onclick: rescan }, state.scanning ? 'Scanning…' : 'Rescan'),
+    h('button', { class: 'btn nav-item', type: 'button', onclick: addGame }, 'Add a game'),
+    hiddenNav ? [
+      h('button', { class: 'btn nav-item', type: 'button', onclick: () => go(state.page === 'home' ? 'all' : 'home') }, state.page === 'home' ? 'All games' : 'Home'),
+      h('button', { class: 'btn nav-item', type: 'button', onclick: () => openPanel('stores') }, 'Stores'),
+      h('button', { class: 'btn nav-item', type: 'button', onclick: () => openPanel('customize') }, 'Customize')] : null);
+
+  let body;
+  const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list' || v === 'spines') || 'covers';
+  if (state.q.trim()) {
+    const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = state.games.filter((g) => !g.hidden && words.every((w) => `${g.name} ${STORES[g.store]} ${(g.tags || []).join(' ')}`.toLowerCase().includes(w))).sort(SORTS[state.sort]);
+    body = [h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Results'), h('span', { class: 'count' }, String(hits.length))), hits.length ? VIEWS[libView](hits) : h('p', { class: 'empty' }, `Nothing matches “${state.q}”. Check the spelling, or look in Hidden.`))];
+  } else if (!state.games.length) {
+    body = [h('div', { class: 'empty' }, h('h2', { style: { color: 'var(--text)' } }, state.scanning ? 'Looking for your games' : 'No games found yet'),
+      h('p', {}, state.scanning ? 'Checking Steam, Epic, Xbox, GOG, Ubisoft, EA and Battle.net on this PC.' : 'Headquarters found no installed games. Open Stores to see what it checked, or add a game file yourself.'),
+      state.scanning ? null : [h('button', { class: 'btn', type: 'button', onclick: () => openPanel('stores') }, 'Open Stores'), h('button', { class: 'btn', type: 'button', onclick: addGame }, 'Add a game')])];
+  } else if (state.page === 'home') {
+    body = t.sections.map((s) => section(s, true)).filter(Boolean);
+    if (!body.length) body = [h('div', { class: 'empty' }, 'Your home page has nothing to show. Add or change sections in Customize.', h('div', {}, h('button', { class: 'btn', type: 'button', onclick: () => openPanel('customize') }, 'Customize')))];
+  } else body = [section({ title: (sourceNames()[state.page] || 'Games').replace(/^Collection: /, ''), source: state.page, view: libView, limit: 0 })];
+
+  main.replaceChildren(bar, ...body);
+  dressAll();
+  main.scrollTop = top;
+  main.querySelectorAll('.row').forEach((r, i) => { r.scrollLeft = rows[i] || 0; });
+  if (typing) { const s = $('#search'); s.focus(); s.setSelectionRange(caret, caret); }
+  else if (focus) main.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+}
+
+// ---------- actions ----------
+async function rescan() {
+  if (state.scanning) return;
+  state.scanning = true; render();
+  await call('scan');
+  state.scanning = false; render();
+}
+async function addGame() { const r = await call('addManual'); if (r?.added) { toast('Game added.'); openDetails(r.added); } }
+async function start(g) {
+  const cmd = playLabel(g) === 'Install' ? 'install' : 'play';
+  const r = await call(cmd, g.id);
+  if (r !== undefined) toast(cmd === 'play' ? `Starting ${g.name}` : `Opening ${STORES[g.store]} to install ${g.name}`);
+}
+/** Shrink a picked image so themes and covers stay small. */
+function pickImage(maxSide) {
+  return new Promise((resolve) => {
+    const inp = h('input', { type: 'file', accept: 'image/*' });
+    inp.onchange = async () => {
+      try {
+        const bmp = await createImageBitmap(inp.files[0]);
+        const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+        const c = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.86));
+      } catch { toast('That image could not be read. Try a JPG or PNG.'); resolve(null); }
+    };
+    inp.click();
+  });
+}
+
+// ---------- game details ----------
+function openDetails(id) {
+  const g = state.games.find((x) => x.id === id);
+  if (!g) return;
+  const d = $('#details'), upd = async (p) => { if (await call('update', id, p) !== undefined) openDetails(id); };
+  const act = (label, fn, cls = '') => h('button', { type: 'button', class: `btn nav-item ${cls}`, onclick: fn }, label);
+  const again = async (name, ...a) => { if (await call(name, ...a)) openDetails(id); };
+  const save = (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    upd({ name: f.get('name') === g.originalName ? '' : f.get('name'), tags: f.get('tags').split(',') .map((x) => x.trim()).filter(Boolean), ...(f.has('base') ? { baseHours: f.get('base') } : {}) }).then(() => toast('Saved.'));
+  };
+  d.replaceChildren(h('div', { class: 'det', style: { '--store': `var(--store-${g.store})` } },
+    h('div', {}, cover(g), h('div', { class: 'btns', style: { 'margin-top': '.8rem' } },
+      act('Change cover', async () => { const img = await pickImage(900); if (img) again('setCover', id, img); }),
+      g.coverV ? act('Reset', () => again('setCover', id, null)) : null)),
+    h('div', {}, h('h2', {}, g.name),
+      h('p', { class: 'muted' }, [STORES[g.store], g.lastPlayed ? `last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'not played yet', g.playMinutes ? `${hours(g.playMinutes)} played` : ''].filter(Boolean).join(', ')),
+      h('div', { class: 'btns' }, act(playLabel(g), () => { d.close(); start(g); }, 'main'),
+        act(g.fav ? 'Remove from favourites' : 'Add to favourites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
+      h('form', { onsubmit: save },
+        h('label', { class: 'opt' }, 'Name', h('input', { class: 'field', name: 'name', value: g.name })),
+        h('label', { class: 'opt' }, 'Collections', h('input', { class: 'field', name: 'tags', value: (g.tags || []).join(', '), placeholder: 'Couch co-op, Finished' })),
+        g.store !== 'steam' && g.timedBy !== 'store' ? h('label', { class: 'opt' }, 'Hours before Headquarters', h('input', { class: 'field', name: 'base', type: 'number', min: '0', step: 'any', value: g.baseMinutes ? String(Math.round(g.baseMinutes / 6) / 10) : '', placeholder: '0' })) : null,
+        h('div', { class: 'btns' }, h('button', { class: 'btn' }, 'Save'))),
+      h('div', { class: 'stack' },
+        g.exe ? h('p', { class: 'muted path' }, `Starts with ${g.exe}`) : null,
+        h('div', { class: 'btns' }, act('Start with another file', () => again('setExe', id)), g.exe ? act('Use the store’s way', () => again('setExe', id, true)) : null,
+          g.path ? act('Open folder', () => call('openFolder', id)) : null,
+          g.store === 'manual' ? act('Remove from Headquarters', async () => { if (await call('removeManual', id)) d.close(); }) : null),
+        h('div', { class: 'btns' }, act('Close', () => d.close()))))));
+  if (!d.open) d.showModal();
+  $('.btn.main', d).focus();
+}
+$('#details').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+// ---------- side panel ----------
+function openPanel(which) { state.panel = state.panel === which ? null : which; renderPanel(true); }
+function renderPanel(focus) {
+  const p = $('#panel');
+  p.hidden = !state.panel;
+  if (!state.panel) return p.replaceChildren();
+  const open = new Set([...p.querySelectorAll('details[open]')].map((x) => x.dataset.k)), top = p.scrollTop;
+  p.replaceChildren(h('header', {}, h('h2', {}, state.panel === 'stores' ? 'Stores' : 'Customize'), h('button', { class: 'btn', type: 'button', onclick: () => openPanel(state.panel) }, 'Close')),
+    ...(state.panel === 'stores' ? storesPanel() : customizePanel()));
+  p.setAttribute('aria-label', state.panel === 'stores' ? 'Stores' : 'Customize');
+  if (open.size) p.querySelectorAll('details').forEach((x) => { x.open = open.has(x.dataset.k); });
+  p.scrollTop = focus ? 0 : top;
+  if (focus) $('button', p).focus();
+}
+
+function storesPanel() {
+  const rows = Object.keys(STORES).filter((s) => s !== 'manual').map((s) => {
+    const r = state.stores[s];
+    return h('div', { class: 'store-row', style: { '--store': `var(--store-${s})` } }, h('strong', {}, STORES[s]),
+      h('span', { class: 'muted' }, !r ? 'Not checked yet' : r.count ? `${r.installed} installed${r.count > r.installed ? `, ${r.count - r.installed} more owned` : ''}` : 'None found'),
+      r?.message ? h('p', { class: r.ok ? '' : 'warn' }, r.message) : null);
+  });
+  const key = h('input', { class: 'field', type: 'password', placeholder: 'Steam Web API key', 'aria-label': 'Steam Web API key', autocomplete: 'off' });
+  return [...rows,
+    h('div', { class: 'btns', style: { margin: '1rem 0 1.6rem' } }, h('button', { class: 'btn main', type: 'button', disabled: state.scanning, onclick: rescan }, state.scanning ? 'Scanning…' : 'Rescan')),
+    h('h3', { style: { 'font-size': '1.2rem' } }, 'Show Steam games you haven’t installed'),
+    h('p', { class: 'muted' }, state.hasSteamKey ? 'Your key is saved, encrypted with your Windows account.' : 'Steam only shares your full library through a free key. Headquarters encrypts it with your Windows account and sends it only to Steam.'),
+    state.hasSteamKey ? h('button', { class: 'btn', type: 'button', onclick: () => call('setSteamKey', null) }, 'Remove key')
+      : h('div', { style: { display: 'grid', gap: '.6rem' } }, key, h('div', { class: 'btns' },
+        h('button', { class: 'btn main', type: 'button', onclick: async () => { if (await call('setSteamKey', key.value)) toast('Key saved.'); } }, 'Save key'),
+        h('button', { class: 'btn', type: 'button', onclick: () => call('openKeyPage') }, 'Get a key'))),
+    h('h3', { style: { 'font-size': '1.2rem', 'margin-top': '1.8rem' } }, `Headquarters ${state.app.version || ''}`),
+    h('p', { class: 'muted' }, updateText()),
+    state.app.state === 'ready' ? h('button', { class: 'btn main', type: 'button', onclick: () => call('installUpdate') }, 'Restart to update')
+      : ['current', 'error'].includes(state.app.state) ? h('button', { class: 'btn', type: 'button', onclick: () => call('checkUpdates') }, 'Check for updates') : null].filter(Boolean);
+}
+
+function updateText() {
+  return { checking: 'Checking for updates…', current: 'You have the latest version. Headquarters checks a few times a day.', downloading: 'Downloading an update. You can keep playing.',
+    ready: 'An update is ready. It installs when you restart or close Headquarters.', error: 'Couldn’t check for updates. Check your connection and try again.' }[state.app.state]
+    || 'This copy runs from a folder, so it can’t update itself. Install it with the setup file to get updates automatically.';
+}
+
+// ---------- customize ----------
+let lastEdit = '';
+/** Change the theme. Repeated edits to one control (dragging a slider) become one undo step. */
+function edit(key, fn, redraw = true) {
+  if (key !== lastEdit || !undo.length) { undo.push(clone(ui.theme)); if (undo.length > 60) undo.shift(); }
+  lastEdit = key;
+  fn(ui.theme);
+  applyTheme(ui.theme); saveUi();
+  if (redraw) { renderNav(); renderMain(); }
+  const u = $('#undo'); if (u) u.disabled = false;
+}
+function useTheme(t) { edit(`theme ${Math.random()}`, () => { ui.theme = normalizeTheme(t); }); renderPanel(); }
+function stepBack() {
+  if (!undo.length) return;
+  ui.theme = undo.pop(); lastEdit = '';
+  applyTheme(ui.theme); saveUi(); render(); if (state.panel === 'customize') renderPanel();
+}
+function resetTheme() { useTheme(BASE); toast('Look reset. Undo brings your theme back.'); }
+
+function customizePanel() {
+  const t = ui.theme;
+  const opt = (label, ...c) => h('label', { class: 'opt' }, h('span', {}, label), ...c);
+  const color = (g, k, label) => opt(label, h('input', { type: 'color', value: t[g][k], oninput: (e) => { edit(`${g}.${k}`, (x) => { x[g][k] = e.target.value; }, false); note(); } }));
+  const range = (k, label, unit = 'px', show = (v) => `${v}${unit}`) => {
+    const out = h('output', {}, show(t[k]));
+    return h('label', { class: 'opt' }, h('span', {}, label, ' ', out), h('input', { type: 'range', min: String(RANGES[k][0]), max: String(RANGES[k][1]), value: String(t[k]), oninput: (e) => { out.textContent = show(+e.target.value); edit(k, (x) => { x[k] = +e.target.value; }, false); } }));
+  };
+  const select = (val, choices, fn) => h('select', { class: 'field', onchange: (e) => fn(e.target.value) }, Object.entries(choices).map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
+  const choice = (k, label) => opt(label, select(t[k], CHOICES[k], (v) => edit(k, (x) => { x[k] = v; })));
+  const font = (k, label) => opt(label, h('input', { class: 'field', value: t[k], list: 'fonts', onchange: (e) => edit(k, (x) => { x[k] = e.target.value || BASE[k]; }) }));
+  const group = (title, open, ...c) => h('details', { 'data-k': title, open }, h('summary', {}, title), h('div', {}, ...c));
+  const btn = (label, fn, p = {}) => h('button', { class: 'btn', type: 'button', onclick: fn, ...p }, label);
+  const warn = h('p', { class: 'warn', hidden: true });
+  const note = () => {
+    const c = textContrast(ui.theme);
+    warn.hidden = c >= 4.5;
+    warn.textContent = 'Text is hard to read against one of these background colours. Move them further apart.';
+  };
+  note();
+
+  const swatch = (th) => {
+    const n = normalizeTheme(th);
+    return h('button', { class: 'preset', type: 'button', 'aria-pressed': String(n.name === t.name), onclick: () => useTheme(n) },
+      n.scene !== 'none' ? h('i', { class: 'scene', style: { 'background-image': sceneImage(n) } }, h('b', { style: { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }, h('u', { style: { background: n.colors.accent } }), h('s', { style: { background: n.colors.text } })))
+        : h('i', {}, ['bg', 'surface', 'accent', 'text'].map((c) => h('b', { style: { background: n.colors[c] } }))), h('span', {}, n.name));
+  };
+  const name = h('input', { class: 'field', value: t.name, 'aria-label': 'Theme name', style: { flex: '1', 'min-width': '0' } });
+  const saveTheme = () => {
+    const nm = name.value.trim() || 'My theme';
+    if (PRESETS.some((p) => p.name.toLowerCase() === nm.toLowerCase())) return toast(`${nm} is a built-in theme. Pick another name to save yours.`);
+    t.name = nm;
+    ui.saved = [...ui.saved.filter((x) => x.name !== nm), clone(t)];
+    saveUi(); renderPanel(); toast(`Saved ${nm}.`);
+  };
+  const exportTheme = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }));
+    h('a', { href: url, download: `${t.name.replace(/[^\p{L}\p{N} _-]/gu, '')}.headquarters-theme.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  };
+  const importTheme = () => {
+    const f = h('input', { type: 'file', accept: '.json' });
+    f.onchange = async () => {
+      try { const o = JSON.parse(await f.files[0].text()); if (!o.colors && !o.sections) throw 0; useTheme(o); toast(`Using ${ui.theme.name}.`); }
+      catch { toast('That file isn’t a Headquarters theme.'); }
+    };
+    f.click();
+  };
+
+  const sections = t.sections.map((s, i) => {
+    const ch = (key, fn) => edit(`sec${i}${key}`, (x) => fn(x.sections[i], x.sections));
+    const move = (by) => { ch(`move${Math.random()}`, (_, all) => { const [m] = all.splice(i, 1); all.splice(i + by, 0, m); }); renderPanel(); };
+    const names = sourceNames(); if (!names[s.source]) names[s.source] = s.source;
+    return h('div', { class: 'sec' },
+      h('input', { class: 'field', value: s.title, 'aria-label': 'Section title', oninput: (e) => ch('title', (x) => { x.title = e.target.value; }) }),
+      h('div', { class: 'two' },
+        h('label', {}, 'Show', select(s.source, names, (v) => { ch('source', (x) => { x.source = v; }); })),
+        h('label', {}, 'As', select(s.view, CHOICES.view, (v) => { ch('view', (x) => { x.view = v; }); }))),
+      h('label', { class: 'opt' }, 'Most to show', h('input', { class: 'field', type: 'number', min: '0', max: '500', value: s.limit ? String(s.limit) : '', placeholder: 'No limit', oninput: (e) => ch('limit', (x) => { x.limit = clamp(+e.target.value || 0, [0, 500]); }) })),
+      h('div', { class: 'btns' }, btn('Up', () => move(-1), { disabled: i === 0 }), btn('Down', () => move(1), { disabled: i === t.sections.length - 1 }),
+        btn('Remove', () => { ch(`rm${Math.random()}`, (_, all) => all.splice(i, 1)); renderPanel(); })));
+  });
+  const css = h('textarea', { spellcheck: 'false', 'aria-label': 'Custom CSS', placeholder: '.card .name { font-style: italic }', oninput: (e) => edit('css', (x) => { x.css = e.target.value; }, false) });
+  css.value = t.css;
+
+  return [
+    h('div', { class: 'btns', style: { 'margin-bottom': '1rem' } }, btn('Undo', stepBack, { id: 'undo', disabled: !undo.length }), btn('Reset look', resetTheme)),
+    h('datalist', { id: 'fonts' }, ['Bahnschrift', 'Segoe UI', 'Segoe UI Variable Display', 'Impact', 'Franklin Gothic Medium', 'Georgia', 'Sitka Heading', 'Trebuchet MS', 'Verdana', 'Cascadia Mono', 'Comic Sans MS'].map((f) => h('option', { value: f }))),
+    group('Themes', true, h('div', { class: 'presets' }, h('h3', {}, 'Glass'), PRESETS.filter((p) => (p.material ?? 'solid') !== 'solid').map(swatch), h('h3', {}, 'Solid'), PRESETS.filter((p) => (p.material ?? 'solid') === 'solid').map(swatch), ui.saved.length ? [h('h3', {}, 'Yours'), ui.saved.map(swatch)] : null),
+      h('div', { class: 'btns', style: { 'flex-wrap': 'nowrap' } }, name, btn('Save theme', saveTheme)),
+      h('div', { class: 'btns' }, btn('Export', exportTheme), btn('Import', importTheme),
+        ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
+    group('Home page', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
+    group('Glass', false, choice('material', 'Surface'), range('glassTint', 'Tint', '%'), range('glassBlur', 'Blur'), range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
+      opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
+    group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
+    group('Layout', false, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Covers and spines', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corners'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'), range('spineSize', 'Spine height'),
+      opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
+    group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
+    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First colour'), color('sceneColors', 'b', 'Second colour'), color('sceneColors', 'c', 'Third colour'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
+    group('Store colours', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
+    group('Custom CSS', false, h('p', { class: 'muted', style: { margin: 0 } }, 'Style anything the controls above don’t reach. If the app becomes unusable, press Ctrl+Shift+0 to reset the look.'), css),
+  ];
+}
+
+// ---------- keyboard and controller ----------
+/** Move focus to the nearest item in a direction, so arrows and a D-pad work in any layout. */
+function moveFocus(dir) {
+  const root = $('#details').open ? $('#details') : document;
+  const items = [...root.querySelectorAll('.nav-item:not(:disabled)')].filter((e) => e.checkVisibility());
+  const cur = document.activeElement;
+  if (!items.includes(cur)) return ((root === document && $('#main .section .nav-item')) || items[0])?.focus();
+  const a = cur.getBoundingClientRect(), horiz = dir === 'left' || dir === 'right', sign = dir === 'right' || dir === 'down' ? 1 : -1;
+  let best = null, score = Infinity;
+  for (const el of items) {
+    if (el === cur) continue;
+    const b = el.getBoundingClientRect();
+    const main = horiz ? (sign > 0 ? b.left - a.left : a.right - b.right) : (sign > 0 ? b.top - a.top : a.bottom - b.bottom);
+    if (main < 4) continue;
+    const off = horiz ? Math.max(0, b.top - a.bottom, a.top - b.bottom) + (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= 2 ? 1e4 : 0) : Math.max(0, b.left - a.right, a.left - b.right) * 2 + Math.abs(b.left - a.left) * 0.2;
+    if (main + off * 2 < score) { score = main + off * 2; best = el; }
+  }
+  if (best && !(horiz && score > 2e4)) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.code === 'Digit0') { e.preventDefault(); return resetTheme(); }
+  if (e.ctrlKey && e.key === ',') { e.preventDefault(); return openPanel('customize'); }
+  if (e.ctrlKey && e.key === 'f') { e.preventDefault(); return $('#search').focus(); }
+  const field = e.target.matches('input,select,textarea');
+  if (field && !(e.target.id === 'search' && e.key === 'ArrowDown')) return;
+  if (e.ctrlKey && e.key === 'z') return stepBack();
+  const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+  if (dir && !e.target.closest('#panel')) { e.preventDefault(); moveFocus(dir); }
+});
+const held = {};
+function pollPad() {
+  const pad = document.hasFocus() && [...navigator.getGamepads()].find(Boolean);
+  if (pad) {
+    const b = (i) => pad.buttons[i]?.pressed, [x, y] = pad.axes;
+    const now = { left: b(14) || x < -0.6, right: b(15) || x > 0.6, up: b(12) || y < -0.6, down: b(13) || y > 0.6, a: b(0), b: b(1), y: b(3) };
+    for (const k in now) {
+      const t = performance.now();
+      if (!now[k]) { held[k] = 0; continue; }
+      const first = !held[k];
+      if (!first && (t < held[k] || 'aby'.includes(k))) continue;
+      held[k] = t + (first ? 380 : 110);
+      if (k === 'a') document.activeElement?.click();
+      else if (k === 'b') $('#details').open ? $('#details').close() : state.panel ? openPanel(state.panel) : go('home');
+      else if (k === 'y') { if (!$('#details').open) $('#search')?.focus(); }
+      else moveFocus(k);
+    }
+  }
+  requestAnimationFrame(pollPad);
+}
+addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; requestAnimationFrame(pollPad); } });
+
+// ---------- go ----------
+(async () => {
+  const s = await api.load();
+  if (s.value?.ui) ui = { theme: normalizeTheme(s.value.ui.theme), saved: (s.value.ui.saved || []).map(normalizeTheme) };
+  applyTheme(ui.theme);
+  if (s.error) return toast(s.error);
+  take(s.value);
+  api.onLibrary?.(take);
+  if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen
+})();

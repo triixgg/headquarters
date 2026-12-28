@@ -1,0 +1,65 @@
+# Headquarters
+
+One launcher for the PC games you own, with an interface you can rebuild. Windows 10 and 11.
+
+## Install
+
+Download `Headquarters-Setup-x.y.z.exe` from this repository's Releases page and run it. It isn't signed, so Windows SmartScreen may warn the first time: choose More info, then Run anyway. After that it updates itself: it checks a few times a day, downloads in the background, and installs when you close or restart it.
+
+To run from the source instead, install Node.js LTS and double-click `Start Headquarters.bat`. That copy doesn't update itself.
+
+## Release a new version
+
+Raise `version` in `package.json` and push to `main`. GitHub runs the tests, builds the installer and publishes it. Installed copies pick it up from there. The repository must be public for updates to work.
+
+To try the interface without installing anything, open `ui/index.html` in a browser. It uses invented games.
+
+## What it finds
+
+| Store | Installed games | Owned but not installed | How games start |
+|---|---|---|---|
+| Steam | Yes | Yes, with a free Web API key (Stores panel) | Steam link |
+| Epic Games (classic and new launcher) | Yes | Yes, from the launcher's local catalogue | Epic link |
+| Xbox / Game Pass | Yes | No | Windows app ID |
+| GOG | Yes | No | Game's own .exe |
+| Ubisoft Connect | Yes | No | Ubisoft link |
+| EA app | Yes | No | EA link |
+| Battle.net | Yes | No | Battle.net client |
+| Anything else | Add a game | - | The file you pick |
+
+The store apps still need to be installed, because they check that you own the game. If a store's own link fails, open the game's details and choose **Start with another file**.
+
+## Hours played
+
+- Steam: from Steam.
+- Epic: from the new Epic launcher's local records when it has them.
+- Everything else, or when Epic has none: Headquarters times the game while Headquarters is running. If you close the window during a game, it stays in the tray until the game ends. Add earlier hours in the game's details.
+
+## Covers
+
+Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| Arrows, Enter / controller D-pad, A | Move, open |
+| Right-click | Game details |
+| Ctrl+F | Search |
+| Ctrl+, | Customize |
+| Ctrl+Z | Undo a look change |
+| Ctrl+Shift+0 | Reset the look |
+| F11 / F12 | Full screen / developer tools |
+
+## Code
+
+- `src/scanners.js`: one function per store. Add a store here.
+- `src/probe.js`: the PowerShell query for the registry and Store apps
+- `src/tracker.js`: times running games
+- `src/art.js`: finds covers online
+- `src/main.js`: window, launching, covers, saved data
+- `ui/theme.js`: theme format, presets, validation
+- `ui/glass.js`: painted backgrounds and the liquid glass lens
+- `ui/app.js`, `ui/style.css`: the interface
+
+`npm test` runs the tests. Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.
