@@ -88,7 +88,8 @@ app.whenReady().then(async () => {
   win.blur(); text.focus(); win.moveTop(); await wait(500); await detail('blur on, other window active'); win.focus();
   win.maximize(); await wait(900); await detail('blur on, maximized'); win.unmaximize(); await wait(900); await detail('blur on, restored');
   win.minimize(); await wait(600); win.restore(); await wait(900); await detail('blur on, after minimize'); win.hide(); await wait(400); win.show(); await wait(700); await detail('blur on, after tray');
-  await blur(false); await detail('blur off again'); text.destroy();
+  await blur(false); win.setFullScreen(true); await wait(800); win.setFullScreen(false); await wait(900); await detail('blur off, after full screen'); win.maximize(); await wait(900); await detail('blur off, maximized'); win.unmaximize(); await wait(900); win.minimize(); await wait(500); win.restore(); await wait(900); await detail('blur off, after minimize'); await wait(3200);
+  await detail('blur off again'); text.destroy();
   await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   say('epic report', (await js(`api.epicReport().then((r)=>r.value||r.error)`)).replace(/\n/g, ' / ').slice(0, 300));

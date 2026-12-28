@@ -13,7 +13,7 @@ const { findArt, imageType } = require('./art');
 const { startUpdates } = require('./updates');
 const { findGenres } = require('./genres');
 const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
-const { allowSnapping, blurBehind } = require('./windows');
+const { allowSnapping, keepClear, blurBehind } = require('./windows');
 const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
@@ -96,7 +96,7 @@ function start() {
   win.once('ready-to-show', () => win.show());
   // Windows reports some of these late or not at all for see-through windows, so check again once things settle.
   let was = '', later;
-  const tell = () => { if (win.isDestroyed()) return; const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
+  const tell = () => { if (win.isDestroyed()) return; if (process.platform === 'win32') keepClear(win); const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
   for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
   win.on('close', (e) => {
     if (!frame().max) { db.data.bounds = win.getBounds(); db.save(); }
@@ -112,7 +112,8 @@ function start() {
     });
     const checkEffects = () => readEffects(() => { applyBlur(); tell(); });
     checkEffects();
-    allowSnapping(win);
+    allowSnapping(win); keepClear(win);
+    win.on('show', () => keepClear(win));
     win.on('focus', checkEffects);
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
@@ -309,6 +310,7 @@ async function fillGenres() {
 /** Matches the window buttons to the theme. Returns whether the window fills the screen. */
 const look = (o) => {
   if (process.platform === 'win32' && /^#[0-9a-f]{6}$/i.test(o?.symbol)) win.setTitleBarOverlay({ color: '#00000000', symbolColor: o.symbol, height: STRIP });
+  if (process.platform === 'win32') keepClear(win);
   if (typeof o?.blur === 'boolean') { wantBlur = o.blur; applyBlur(); }
   return frame();
 };
