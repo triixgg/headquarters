@@ -55,10 +55,16 @@ const SCENES = {
     return out;
   },
 };
-function sceneImage(t) {
-  if (!SCENES[t.scene]) return 'none';
-  const { a, b, c } = t.sceneColors, bg = t.colors.bg;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="1000" fill="${bg}"/>${SCENES[t.scene](bg, a, b, c)}</svg>`;
+/** The theme's painted background as an image. With blur (in pixels) it is blurred inside the image itself, drawn a
+ *  little too large so the edges don't fade, and then it also covers a picture chosen by the user. */
+function sceneImage(t, blur = 0) {
+  const soft = blur ? `<filter id="s"><feGaussianBlur stdDeviation="${blur}"/></filter>` : '', use = blur ? ' filter="url(#s)"' : '';
+  let svg;
+  if (blur && t.bgImage) svg = `<svg xmlns="http://www.w3.org/2000/svg">${soft}<image href="${t.bgImage}" x="-8%" y="-8%" width="116%" height="116%" preserveAspectRatio="xMidYMid slice"${use}/></svg>`;
+  else if (SCENES[t.scene]) {
+    const { a, b, c } = t.sceneColors, bg = t.colors.bg, m = blur * 2;
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${m} ${m} ${1600 - 2 * m} ${1000 - 2 * m}" preserveAspectRatio="xMidYMid slice">${soft}<g${use}><rect width="1600" height="1000" fill="${bg}"/>${SCENES[t.scene](bg, a, b, c)}</g></svg>`;
+  } else return 'none';
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 

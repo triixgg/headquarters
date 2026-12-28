@@ -172,7 +172,7 @@ function applyTheme(t) {
   set('corner', t.corners === 'cut' ? 'bevel' : 'round');
   set('ratio', t.ratio.replace('/', ' / '));
   set('content-max', t.contentMax >= 400 ? `${t.contentMax}px` : 'none');
-  set('dim', `${t.bgDim}%`); set('main-dim', `${t.bgImage ? t.bgDim : t.sceneDim}%`); set('main-blur', t.bgBlur ? `blur(${t.bgBlur}px)` : 'none');
+  set('dim', `${t.bgDim}%`); set('main-dim', `${t.bgImage ? t.bgDim : t.sceneDim}%`); set('main-image', t.bgBlur ? sceneImage(t, t.bgBlur) : 'var(--bg-image)');
   set('bg-image', t.bgImage ? `url("${t.bgImage}")` : sceneImage(t));
   set('desk-tint', `${deskTintFor(t, deskLight)}%`);
   set('tint', `${t.glassTint}%`); set('glass-blur', `${t.glassBlur}px`); set('shine', t.glassShine / 100);

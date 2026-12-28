@@ -99,8 +99,17 @@ body[data-nav=hidden] #nav{display:none}
 .btn.square{padding:.5rem .65rem;min-height:calc(1.45em + 1rem + 2px)}
 #main{container:main/inline-size}
 /* The rounded main panel carries the theme's background. The picture stays put while the page scrolls over it. */
-body[data-shell=window]:is([data-bg=scene],[data-bg=photo]) #main{container-type:size;isolation:isolate;background:var(--bg-image) center/cover,var(--bg);--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
-body[data-shell=window]:is([data-bg=scene],[data-bg=photo]) #main::before{content:"";display:block;position:sticky;top:0;z-index:-1;height:100cqh;margin:0 calc(var(--pad)*-1) -100cqh;background:color-mix(in srgb,var(--bg) var(--main-dim),transparent);backdrop-filter:var(--main-blur)}
+body[data-shell=window]:is([data-bg=scene],[data-bg=photo]) #main{background:linear-gradient(color-mix(in srgb,var(--bg) var(--main-dim),transparent) 0 0),var(--main-image) center/cover,var(--bg);--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
+/* Without this the blurred top bar and the scrollbar stick out past the rounded corners. The 1px keeps the outline. */
+body[data-shell=window] #main{clip-path:inset(-1px round calc(var(--slab) + 1px))}
+:is(#main,#panel,dialog){scrollbar-width:auto;scrollbar-color:auto}
+:is(#main,#panel,dialog)::-webkit-scrollbar{width:12px}
+/* Carries the top bar and its line on above the scrollbar. The height is the bar's padding, field and line. */
+body[data-shell=window]:is([data-bg=scene],[data-bg=photo]) #main::-webkit-scrollbar{--bar:var(--bg);--h:calc(2.7rem + 1.45*var(--text-size) + 2px);background:linear-gradient(var(--bar) var(--h),var(--line) var(--h) calc(var(--h) + 1px),transparent 0)}
+body[data-shell=window][data-material=solid]:is([data-bg=scene],[data-bg=photo]) #main::-webkit-scrollbar{--bar:color-mix(in srgb,var(--bg) 60%,transparent)}
+:is(#main,#panel,dialog)::-webkit-scrollbar-track{margin-block:calc(var(--radius) + 6px)}
+:is(#main,#panel,dialog)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--text) 30%,transparent) padding-box}
+:is(#main,#panel,dialog)::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--text) 50%,transparent)}
 body[data-shell=window][data-material=solid]:is([data-bg=scene],[data-bg=photo]) #main>.bar{background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(16px)}
 @container main (max-width:58rem){.bar .btn.main{font-size:0;gap:0;padding:.5rem .65rem;padding-block:calc((1.45*var(--text-size) + 1rem - 1.1rem)/2)}.bar .btn.main .icon{width:1.1rem;height:1.1rem}.bar{gap:.45rem}.bar .find{flex:1 1 5.5rem;max-width:17rem;min-width:5.5rem}.bar select{max-width:6.8rem}}
 body[data-nav=hidden] .bar .btn.main{font-size:0;gap:0;padding:.5rem .65rem;padding-block:calc((1.45*var(--text-size) + 1rem - 1.1rem)/2)}

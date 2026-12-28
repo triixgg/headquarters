@@ -84,7 +84,7 @@ app.whenReady().then(async () => {
   };
   const blur = async (on) => { await js(`ui.theme.deskBlur=${on};ui.theme.deskAuto=false;ui.theme.deskTint=20;applyTheme(ui.theme)`); await wait(900); };
   await theme('Headquarters'); await blur(false); await detail('blur off'); await shot('8-clear');
-  await blur(true); await detail('blur on'); await shot('9-blur');
+  await js(`ui.theme.scene='aurora';ui.theme.bgBlur=12;ui.theme.sections=HOMES[2].sections;applyTheme(ui.theme);render()`); await blur(true); await detail('blur on'); await shot('9-blur');
   win.blur(); text.focus(); win.moveTop(); await wait(500); await detail('blur on, other window active'); win.focus();
   win.maximize(); await wait(900); await detail('blur on, maximized'); win.unmaximize(); await wait(900); await detail('blur on, restored');
   win.minimize(); await wait(600); win.restore(); await wait(900); await detail('blur on, after minimize'); win.hide(); await wait(400); win.show(); await wait(700); await detail('blur on, after tray');
