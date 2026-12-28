@@ -90,6 +90,11 @@ function start() {
     if (!quitting && busy()) { e.preventDefault(); hideToTray(); }
   });
   win.on('session-end', () => { quitting = true; });
+  if (process.platform === 'win32') {
+    // See-through windows don't maximise by themselves when their title strip is double-clicked (WM_NCLBUTTONDBLCLK).
+    win.hookWindowMessage(0x00a3, () => { if (win.isFullScreen()) return; if (frame().max) win.unmaximize(); else win.maximize(); });
+    const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
+  }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('before-input-event', (_e, i) => {

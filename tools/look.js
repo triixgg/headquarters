@@ -57,6 +57,8 @@ app.whenReady().then(async () => {
   b = win.getBounds(); await drag(b.x + 1, b.y + 300, b.x + 31, b.y + 300); await wait(300); say('resize left +30', box());
   b = win.getBounds(); await click(b.x + 90, b.y + 150); await wait(400); say('menu click opens', await js('state.page'));
   await click(b.x + 450, b.y + 12, 2); await wait(900); say('double-click strip maximised', box(), win.isMaximized(), await js('document.body.dataset.max')); await shot('2-max');
+  { const c = win.getBounds(); await click(c.x + 450, c.y + 12, 2); await wait(900); say('double-click again', box()); }
+  { const c = win.getBounds(); await click(c.x + c.width - 70, c.y + 14); await wait(900); say('window button maximises', box(), await js('document.body.dataset.max')); }
   const m = win.getBounds(); await click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', box());
   await ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,1,0);[N.U]::keybd_event(0x25,0,3,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box());
   await ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);
@@ -69,8 +71,8 @@ app.whenReady().then(async () => {
   say('genres in app', await js(`JSON.stringify(genres())`));
   win.setFullScreen(true); await wait(900); say('fullscreen strip', await js(`getComputedStyle(document.querySelector('#strip')).height`)); win.setFullScreen(false); await wait(700);
   await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
-  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
-  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await theme('Maximum contrast'); await shot('6-open');
   b = win.getBounds(); await click(b.x + b.width - 20, b.y + 14); await wait(800); say('close button', win.isDestroyed());
   app.exit(0);
