@@ -1,7 +1,7 @@
 'use strict';
 // Finds each game's genres. Steam's players tag every game, and Steam shares those tags without a key.
 // Games from other stores are looked up on Steam by title.
-const { plain } = require('./art');
+const { plain, bare, pickTitle, steamItems } = require('./art');
 // Steam's tag numbers. Several tags can mean one genre.
 const TAGS = {
   19: 'Action', 21: 'Adventure', 122: 'RPG', 1774: 'Shooter', 1663: 'Shooter', 3814: 'Shooter', 9: 'Strategy', 1676: 'Strategy', 1677: 'Strategy',
@@ -18,26 +18,13 @@ const KNOWN = {
   'rocket league': ['Sports', 'Racing'], 'fall guys': ['Platformer', 'Casual'],
   'grand theft auto v': ['Action', 'Open world', 'Shooter'], 'alan wake 2': ['Horror', 'Adventure', 'Action'],
 };
-const EDITION = / (?:(?:game of the year|goty|definitive|deluxe|ultimate|complete|standard|gold|premium|special|enhanced|legendary|anniversary|digital|windows|pc) )+edition$| (?:goty|remastered)$/;
-const bare = (s) => plain(s).replace(EDITION, '');
-
-/** The same game under a slightly different title, such as another edition. Exact titles win. */
-function pickTitle(name, items) {
-  const apps = (Array.isArray(items) ? items : []).filter((i) => i?.type === 'app'), want = plain(name), short = bare(name);
-  if (!want) return null;
-  return (apps.find((i) => plain(i.name) === want) || apps.find((i) => bare(i.name) === short))?.id || null;
-}
 /** Turns Steam's weighted tags into at most four genres, strongest first. */
 function fromTags(tags) {
   const top = (Array.isArray(tags) ? tags : []).filter((t) => t?.tagid).sort((a, b) => (b.weight || 0) - (a.weight || 0)).slice(0, 12);
   return [...new Set(top.map((t) => TAGS[t.tagid]).filter(Boolean))].slice(0, 4);
 }
 async function askSteam(appids, fetch) {
-  const q = { ids: appids.map((appid) => ({ appid: Number(appid) })), context: { language: 'english', country_code: 'US' }, data_request: { include_tag_count: 20 } };
-  const res = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(q))}`, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`Steam answered ${res.status}`);
-  const items = (await res.json()).response?.store_items;
-  if (!Array.isArray(items)) throw new Error('Steam sent something else');
+  const items = await steamItems(appids, { include_tag_count: 20 }, fetch);
   return new Map(items.map((i) => [String(i.appid ?? i.id), fromTags(i.tags)]));
 }
 async function search(name, fetch) {

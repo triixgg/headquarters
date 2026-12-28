@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseVdf } = require('./vdf');
 const { epicImage, steamArt } = require('./art');
+const { timeFiles } = require('./epic-report');
 
 const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch { return null; } };
 const ls = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
@@ -124,8 +125,8 @@ function findFiles(dir, name, depth = 4) {
 function epicPlaytimes(tree) {
   const mins = new Map();
   walk(tree, (o, key) => {
-    const total = o.totalTime ?? o.total_time ?? o.totalTimeSeconds;
-    const app = o.artifactId ?? o.artifact_id ?? o.appName ?? key;
+    const total = [o.totalTime, o.total_time, o.totalTimeSeconds, o.totalPlaytimeSeconds, o.totalPlayTime].map((x) => (typeof x === 'string' && x.trim() ? Number(x) : x)).find(Number.isFinite);
+    const app = o.artifactId ?? o.artifact_id ?? o.appName ?? o.app_name ?? key;
     if (typeof app === 'string' && app && Number.isFinite(total) && total >= 0 && total < 3.2e8) mins.set(app, Math.max(mins.get(app) || 0, Math.round(total / 60)));
   });
   return mins;
@@ -192,7 +193,8 @@ async function epic(ctx) {
     }
   }
 
-  const files = modern.flatMap((d) => findFiles(path.join(d, 'cache'), 'playtime-cache.json'));
+  const saved = ctx.localAppData ? [path.join(ctx.localAppData, 'EpicGamesLauncher', 'Saved')] : [];
+  const files = [...new Set([...modern, ...saved].flatMap((d) => [...findFiles(path.join(d, 'cache'), 'playtime-cache.json'), ...timeFiles([d])]))];
   const times = new Map(); // one file per Epic account, so a second account's 0 mustn't replace real hours
   for (const f of files) for (const [app, mins] of epicPlaytimes(json(f))) times.set(app, Math.max(times.get(app) || 0, mins));
   const list = [...games.values()].filter((g) => g.name);

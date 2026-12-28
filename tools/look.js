@@ -33,6 +33,10 @@ const genres = async () => {
   const games = [['steam:620', 'Portal 2'], ['steam:730', 'Counter-Strike 2'], ['steam:413150', 'Stardew Valley'], ['steam:1245620', 'ELDEN RING'], ['steam:646570', 'Slay the Spire'],
     ['epic:a', 'Hades'], ['epic:b', 'Fortnite'], ['gog:c', 'The Witcher 3: Wild Hunt - Game of the Year Edition'], ['xbox:d', 'Forza Horizon 5'], ['ea:e', 'Dead Space'], ['ubisoft:f', 'Anno 1800'], ['epic:g', 'Rocket League'], ['manual:h', 'Zzqx Not A Game']];
   await findGenres(games.map(([id, name]) => ({ id, name })), fetch, (id, g) => say('genres', games.find((x) => x[0] === id)[1], '->', g.join(', ') || '(none)'));
+  const { findArt, imageType } = require('../src/art');
+  for (const n of ['Apex Legends', 'Battlefield 6', 'Battlefield™ 6', 'EA SPORTS™ College Football 27', 'EA SPORTS FC 26', 'Among Us 3D']) {
+    const u = await findArt({ id: `ea:${n}`, name: n }, fetch, async (x) => { const q = await fetch(x); return q.ok && !!imageType(Buffer.from(await q.arrayBuffer())); }).catch((e) => e.message); say('cover', n, '->', String(u).slice(0, 170));
+  }
   say('genre lookup took', Date.now() - t, 'ms');
 };
 process.on('uncaughtException', (e) => { say('uncaught', e.stack); app.exit(1); });
@@ -61,7 +65,7 @@ app.whenReady().then(async () => {
   { const c = win.getBounds(); await click(c.x + 450, c.y + 12, 2); await wait(900); say('double-click again', box()); }
   { const c = win.getBounds(); await click(c.x + c.width - 70, c.y + 14); await wait(900); say('window button maximises', box(), await js('document.body.dataset.max')); }
   const m = win.getBounds(); await click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', box());
-  await ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,1,0);[N.U]::keybd_event(0x25,0,3,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box());
+  await ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,1,0);[N.U]::keybd_event(0x25,0,3,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box()); { win.setBounds({ x: 200, y: 100, width: 800, height: 560 }); await wait(400); await ps(`function M($x,$y){[void][N.U]::SetCursorPos($x,$y);[N.U]::mouse_event(1,0,0,0,0);Start-Sleep -m 60}; M 600 112;[N.U]::mouse_event(2,0,0,0,0);M 620 130;M 800 200;M 1000 300;M 1020 300;M 1023 300;Start-Sleep -m 500;[N.U]::mouse_event(4,0,0,0,0)`); await wait(900); say('dragged to right edge', box()); }
   await ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);
   await js(`go('all')`); await wait(300); say('new folder', await js(`call('saveFolder',{was:null,name:'Weekend',ids:[],among:[]}).then(()=>state.folders.join())`)); await wait(300);
   const at = (s) => js(`(()=>{const r=document.querySelector(${JSON.stringify(s)}).getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+Math.min(r.height/2,60))]})()`);
@@ -71,9 +75,11 @@ app.whenReady().then(async () => {
     say('dragged onto folder', await js(`JSON.stringify(state.games.filter((g)=>g.tags?.length).map((g)=>[g.name,g.tags]))`)); }
   say('genres in app', await js(`JSON.stringify(genres())`));
   win.setFullScreen(true); await wait(900); say('fullscreen strip', await js(`getComputedStyle(document.querySelector('#strip')).height`)); win.setFullScreen(false); await wait(700);
-  await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
+  await js(`go('home')`); await theme('Last light'); await js(`ui.theme.deskBlur=16;applyTheme(ui.theme);openPanel('customize')`); await js(`document.querySelectorAll('#panel details').forEach((d)=>{d.open=['Glass','Updates'].includes(d.dataset.k)})`); await wait(900); say('desk', await js('JSON.stringify(desk)')); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
   await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  say('epic report', (await js(`api.epicReport().then((r)=>r.value||r.error)`)).replace(/\n/g, ' / ').slice(0, 300));
+  await js(`openDetails('manual:0')`); await wait(300); await shot('7-details'); await js(`document.querySelector('#details').close()`);
   await theme('Maximum contrast'); await shot('6-open');
   b = win.getBounds(); await click(b.x + b.width - 20, b.y + 14); await wait(800); say('close button', win.isDestroyed());
   app.exit(0);

@@ -113,7 +113,7 @@ test('main process: scan, edit, launch and add a game (Electron stubbed)', async
   put(path.join(w.root, 'Spindle/spindle.json'), JSON.stringify({ user: { 'steam:20': { fav: true } } }));
   const on = {}, pushed = [], h = {}, opened = [], frame = {};
   let chosen = exe; const asked = [], jpg = Uint8Array.from([0xff, 0xd8, 1]).buffer;
-  class Win { constructor() { this.webContents = { mainFrame: frame, setWindowOpenHandler() {}, on() {}, send: (n, s) => pushed.push(s) }; } once() {} on(n, f) { on[n] = f; } loadFile() {} isDestroyed() { return false; } hide() { opened.hidden = true; } isFullScreen() { return true; } isMaximized() { return false; } isVisible() { return false; } isMinimized() { return false; } getBounds() { return { x: 0, y: 0, width: 9, height: 9 }; } hookWindowMessage() {} setTitleBarOverlay() {} }
+  class Win { constructor() { this.webContents = { mainFrame: frame, setWindowOpenHandler() {}, on() {}, send: (n, s) => pushed.push(s) }; } once() {} on(n, f) { on[n] = f; } loadFile() {} isDestroyed() { return false; } hide() { opened.hidden = true; } isFullScreen() { return true; } isMaximized() { return false; } isVisible() { return false; } isMinimized() { return false; } getBounds() { return { x: 0, y: 0, width: 9, height: 9 }; } hookWindowMessage() {} getNativeWindowHandle() { return Buffer.alloc(8); } setTitleBarOverlay() {} }
   const stub = {
     screen: { getDisplayMatching: () => ({ bounds: {}, workArea: {} }) }, nativeImage: {},
     app: { requestSingleInstanceLock: () => true, on() {}, whenReady: () => Promise.resolve(), isPackaged: false, getVersion: () => '1.2.3', getPath: (n) => (n === 'appData' ? w.root : user), setPath: (_n, p) => { user = p; }, quit() {} }, BrowserWindow: Win, Menu: { setApplicationMenu() {}, buildFromTemplate() {} },
@@ -218,6 +218,28 @@ test('genres: Steam tags, other stores by title, and failures left for next time
   assert.deepEqual(got, { 'epic:f': ['Shooter', 'Action', 'Survival'], 'gog:n': [], 'steam:5': ['Puzzle'], 'epic:x': ['Roguelike'] });
   const none = {}; await findGenres(games.slice(0, 2), async () => { throw new Error('offline'); }, (id, g) => { none[id] = g; }, 0);
   assert.deepEqual(none, {}, 'offline is not remembered as no genre');
+});
+
+test('covers: titles with ™ match, and newer Steam games use the address Steam gives', async () => {
+  const { findArt, plain } = require('../src/art');
+  assert.equal(plain('Apex Legends™'), plain('Apex Legends'));
+  assert.equal(plain('Pokémon® Go'), 'pokemon go');
+  const reply = (o) => ({ ok: true, json: async () => o });
+  const fetch = async (u) => (u.includes('storesearch') ? reply({ items: [{ type: 'app', id: 1, name: 'Battlefield™ 2042' }, { type: 'app', id: 9, name: 'Battlefield™ 6' }] })
+    : reply({ response: { store_items: [{ appid: 9, assets: { asset_url_format: 'steam/apps/9/${FILENAME}?t=5', library_capsule: 'abc/library_600x900.jpg' } }] } }));
+  const url = await findArt({ id: 'ea:x', name: 'Battlefield 6' }, fetch, async (u) => u.includes('/abc/'));
+  assert.equal(url, 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/9/abc/library_600x900.jpg?t=5');
+});
+
+test('Epic: hours files under other names are read, and the report holds no values', () => {
+  const { epicReport, timeFiles } = require('../src/epic-report');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'epic-')), f = path.join(root, 'cache/0123456789abcdef0123456789abcdef/user-play_time.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ email: 'someone@example.com', items: [{ accountId: '0123456789abcdef0123456789abcdef', artifactId: 'SecretGame', totalTime: 4242 }] }));
+  assert.deepEqual(timeFiles([root]), [f]);
+  const text = epicReport({ roots: [['New', root], ['Old', path.join(root, 'nope')]], games: [{ playMinutes: 0 }] });
+  assert.match(text, /totalTime: number above 0/); assert.match(text, /Old: not there/);
+  for (const secret of ['someone@', '0123456789abcdef', 'SecretGame', '4242', root]) assert.ok(!text.includes(secret), secret);
 });
 
 test('daily hours: counts play, not corrections or edits', () => {

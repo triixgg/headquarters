@@ -1,6 +1,6 @@
 'use strict';
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, net, protocol, screen, safeStorage, shell, Tray } = require('electron');
-const { spawn } = require('node:child_process');
+const { app, BrowserWindow, clipboard, Menu, dialog, ipcMain, nativeImage, net, protocol, screen, safeStorage, shell, Tray } = require('electron');
+const { spawn, execFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
@@ -13,6 +13,7 @@ const { findArt, imageType } = require('./art');
 const { startUpdates } = require('./updates');
 const { findGenres } = require('./genres');
 const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
+const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
 const UI = path.join(__dirname, '..', 'ui', 'index.html');
@@ -36,11 +37,22 @@ const FRAME = process.platform === 'win32'
   ? { transparent: true, backgroundColor: '#00000000', titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: STRIP } }
   : { backgroundColor: '#0c0d0f' };
 let paper = { at: 0, light: null };
+const paperFile = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
+/** How Windows lays the wallpaper out, for drawing a blurred copy of it. */
+let paperStyle = { fit: 'fill', colour: '#000000', none: false };
+function readPaperStyle(done) {
+  const ask = (key, name) => new Promise((r) => execFile('reg', ['query', key, '/v', name], { windowsHide: true }, (e, o) => r(e ? null : (new RegExp(`${name}\\s+REG_\\w+ *(.*)`).exec(o)?.[1] || '').trim())));
+  Promise.all([ask('HKCU\\Control Panel\\Desktop', 'WallpaperStyle'), ask('HKCU\\Control Panel\\Desktop', 'WallPaper'), ask('HKCU\\Control Panel\\Colors', 'Background')]).then(([style, file, rgb]) => {
+    const c = /^(\d+) (\d+) (\d+)$/.exec(rgb || '');
+    paperStyle = { fit: { 0: 'center', 2: 'stretch', 6: 'fit', 22: 'span' }[style] || 'fill', none: file === '', colour: c ? `#${c.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}` : '#000000' };
+    done();
+  });
+}
 /** How dark and how light the desktop wallpaper is (0 to 1), so the menu text can be kept readable on it. */
 function wallpaper() {
   if (process.platform !== 'win32') return null;
   try {
-    const f = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'), at = fs.statSync(f).mtimeMs;
+    const f = paperFile(), at = fs.statSync(f).mtimeMs;
     if (at !== paper.at) {
       const px = nativeImage.createFromBuffer(fs.readFileSync(f)).resize({ width: 48, height: 27 }).toBitmap(), all = [];
       for (let i = 0; i < px.length; i += 4) all.push((px[i + 2] * 0.3 + px[i + 1] * 0.59 + px[i] * 0.11) / 255);
@@ -50,10 +62,22 @@ function wallpaper() {
   } catch { paper = { at: 0, light: null }; }
   return paper.light;
 }
+/** See-through windows lack the resizable-frame style (WS_THICKFRAME), and Windows won't snap a window without it.
+ *  Once set it stays for as long as the window exists. The script must not contain double quotes. */
+function allowSnapping() {
+  const h = win.getNativeWindowHandle(), id = h.length === 8 ? h.readBigInt64LE().toString() : String(h.readInt32LE());
+  const script = `$c = '[DllImport(~user32.dll~, EntryPoint=~GetWindowLongPtrW~)] public static extern IntPtr Get(IntPtr h, int i); [DllImport(~user32.dll~, EntryPoint=~SetWindowLongPtrW~)] public static extern IntPtr Set(IntPtr h, int i, IntPtr v); [DllImport(~user32.dll~)] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);'.Replace('~', [string][char]34)
+Add-Type -Namespace HQ -Name Win -MemberDefinition $c
+$h = [IntPtr]${id}
+[void][HQ.Win]::Set($h, -16, [IntPtr]([HQ.Win]::Get($h, -16).ToInt64() -bor 0x40000))
+[void][HQ.Win]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x37)`;
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 60_000 }, () => {});
+}
 const frame = () => {
   const b = win.getBounds(), s = screen.getDisplayMatching(b), same = (a) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   const full = win.isFullScreen() || same(s.bounds);
-  return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper() };
+  return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper(),
+    desk: process.platform === 'win32' ? { v: paper.at, ...paperStyle, x: s.bounds.x - b.x, y: s.bounds.y - b.y, w: s.bounds.width, h: s.bounds.height } : null };
 };
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
@@ -83,7 +107,7 @@ function start() {
   // Windows reports some of these late or not at all for see-through windows, so check again once things settle.
   let was = '', later;
   const tell = () => { if (win.isDestroyed()) return; const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
-  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
+  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'move', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
   win.on('close', (e) => {
     if (!frame().max) { db.data.bounds = win.getBounds(); db.save(); }
     // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
@@ -96,6 +120,9 @@ function start() {
       if (![0xf032, 0xf122].includes(w.readUInt32LE(0) & 0xffff) || win.isFullScreen()) return;
       setTimeout(() => { if (win.isDestroyed()) return; if (frame().max) win.unmaximize(); else win.maximize(); }, 0);
     });
+    readPaperStyle(tell);
+    win.once('show', allowSnapping);
+    win.on('focus', () => readPaperStyle(tell));
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -237,6 +264,7 @@ async function download(url) {
 }
 async function serveCover(req) {
   try {
+    if (new URL(req.url).host === 'desk') return (await localImage(paperFile())) || new Response(null, { status: 404 });
     const id = decodeURIComponent(new URL(req.url).pathname.slice(1));
     const g = allGames().find((x) => x.id === id);
     if (g) {
@@ -247,12 +275,13 @@ async function serveCover(req) {
   } catch { /* fall through to the drawn cover */ }
   return new Response(null, { status: 404 });
 }
+const LOOKUP = 2; // raise when title matching improves, so earlier misses are tried again right away
 /** Look online for covers the stores didn't leave on this PC. Misses are retried after a week. */
 async function fillCovers() {
   const week = 7 * 864e5, queue = [];
   for (const g of db.data.games) {
     const known = db.data.art[g.id];
-    if (db.data.user[g.id]?.coverV || known?.url || (known && Date.now() - known.at < week)) continue;
+    if (db.data.user[g.id]?.coverV || known?.url || (known?.v === LOOKUP && Date.now() - known.at < week)) continue;
     queue.push(g);
   }
   let found = 0;
@@ -263,7 +292,7 @@ async function fillCovers() {
       if (!has) for (const u of g.cover?.urls || []) if (await download(u)) { has = true; break; }
       if (has) continue;
       const url = await findArt(g, (u, o) => net.fetch(u, o), download);
-      if (url || net.isOnline()) db.data.art[g.id] = { url, at: Date.now() };
+      if (url || net.isOnline()) db.data.art[g.id] = { url, at: Date.now(), v: LOOKUP };
       if (url) found++;
     }
   }));
@@ -278,9 +307,9 @@ async function fillGenres() {
   sorting = true;
   try {
     const month = 30 * 864e5, know = db.data.genres;
-    const need = allGames().filter((g) => { const k = know[g.id]; return !k || (!k.list.length && Date.now() - k.at > month); }).map((g) => ({ id: g.id, name: db.data.user[g.id]?.name || g.name }));
+    const need = allGames().filter((g) => { const k = know[g.id]; return !k || (!k.list.length && (k.v !== LOOKUP || Date.now() - k.at > month)); }).map((g) => ({ id: g.id, name: db.data.user[g.id]?.name || g.name }));
     if (!need.length) return;
-    await findGenres(need, (u, o) => net.fetch(u, o), (id, list) => { know[id] = { list, at: Date.now() }; });
+    await findGenres(need, (u, o) => net.fetch(u, o), (id, list) => { know[id] = { list, at: Date.now(), v: LOOKUP }; });
     db.save(); push();
   } finally { sorting = false; }
 }
@@ -386,5 +415,13 @@ handle('installUpdate', () => {
   if (tracker.active.size) throw new Error('A game is running. The update will install when you close Headquarters.');
   quitting = true;
   updates.install();
+});
+// Copies a description of Epic's files, with no values in it, so missing hours can be worked out.
+handle('epicReport', () => {
+  const local = process.env.LOCALAPPDATA || '', data = process.env.ProgramData || 'C:\\ProgramData';
+  const text = epicReport({ games: snapshot().games.filter((g) => g.store === 'epic').map((g) => ({ playMinutes: g.timedBy === 'store' ? g.playMinutes : 0 })),
+    roots: [['New launcher', path.join(local, 'com.epicgames.eglv2')], ['Classic launcher, this user', path.join(local, 'EpicGamesLauncher')], ['Classic launcher, shared', path.join(data, 'Epic', 'EpicGamesLauncher')]] });
+  clipboard.writeText(text);
+  return text;
 });
 handle('openKeyPage', () => shell.openExternal('https://steamcommunity.com/dev/apikey'));

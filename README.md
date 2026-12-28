@@ -33,6 +33,7 @@ The store apps still need to be installed, because they check that you own the g
 
 - Steam: from Steam.
 - Epic: from the new Epic launcher's local records when it has them.
+- Epic hours missing? Manage stores has **Copy Epic report**. It lists Epic's files and field names, without any values.
 - Everything else, or when Epic has none: Headquarters times the game while Headquarters is running. If you close the window during a game, it stays in the tray until the game ends. Add earlier hours in the game's details.
 
 The Hours per day chart starts on the day you first run version 0.7, because stores only share running totals.
@@ -43,7 +44,7 @@ Covers come from files the stores keep on your PC, then from the store's image s
 
 ## See-through menu
 
-The window is see-through behind the menu, so your desktop shows there. In Customize, Layout: **Desktop tint** sets how clear it is, **Keep text readable** adds tint when your wallpaper needs it, and **Behind the menu** switches to the theme's own wallpaper. Windows doesn't offer keyboard or edge snapping for see-through windows.
+The window is see-through behind the menu, so your desktop shows there. In Customize, Layout: **Behind the menu** switches between your desktop and the theme's own wallpaper. Under Glass, **Tint** and **Blur** apply to everything see-through, and **Keep text readable** adds tint when your wallpaper needs it. With blur on, a blurred copy of your wallpaper is drawn, so other windows don't show.
 
 ## Folders and genres
 

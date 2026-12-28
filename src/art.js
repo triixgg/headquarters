@@ -6,7 +6,17 @@ function epicImage(keyImages) {
   const url = EPIC_TYPES.map((t) => list.find((k) => k?.type === t)?.url).find(Boolean);
   return /^https:\/\//.test(url || '') ? url : null;
 }
-const plain = (s) => s.normalize('NFKD').replace(/[™®©]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Drop ™ and ® first: normalize() would spell ™ out as the letters TM.
+const plain = (s) => s.replace(/[™®©℠]/g, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const EDITION = / (?:(?:game of the year|goty|definitive|deluxe|ultimate|complete|standard|gold|premium|special|enhanced|legendary|anniversary|digital|windows|pc) )+edition$| (?:goty|remastered)$/;
+const bare = (s) => plain(s).replace(EDITION, '');
+
+/** The same game under a slightly different title, such as another edition. Exact titles win. */
+function pickTitle(name, items) {
+  const apps = (Array.isArray(items) ? items : []).filter((i) => i?.type === 'app'), want = plain(name), short = bare(name);
+  if (!want) return null;
+  return (apps.find((i) => plain(i.name) === want) || apps.find((i) => bare(i.name) === short))?.id || null;
+}
 const QUERY = 'query catalogItemQuery($namespace: String!, $id: String!, $locale: String) { Catalog { catalogItem(namespace: $namespace, id: $id, locale: $locale) { keyImages { type url } } } }';
 
 async function fromEpic(g, fetch) {
@@ -19,12 +29,33 @@ async function fromEpic(g, fetch) {
   const url = epicImage((await res.json()).data?.Catalog?.catalogItem?.keyImages);
   return url ? [url] : [];
 }
-/** Many games are also on Steam. Only an exact title match counts, so art is never from another game. */
+/** Steam's public details for up to 50 games at a time. */
+async function steamItems(appids, want, fetch) {
+  const q = { ids: appids.map((appid) => ({ appid: Number(appid) })), context: { language: 'english', country_code: 'US' }, data_request: want };
+  const res = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(q))}`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Steam answered ${res.status}`);
+  const items = (await res.json()).response?.store_items;
+  if (!Array.isArray(items)) throw new Error('Steam sent something else');
+  return items;
+}
+/** Newer games keep their images under an address only Steam knows. Tall covers first, then the closest thing to one. */
+function assetUrls(item) {
+  const a = item?.assets, form = a?.asset_url_format;
+  if (typeof form !== 'string' || !form.includes('${FILENAME}')) return [];
+  return [a.library_capsule_2x, a.library_capsule, a.hero_capsule_2x, a.hero_capsule, a.header].filter((f) => typeof f === 'string' && f)
+    .map((f) => `https://shared.akamai.steamstatic.com/store_item_assets/${form.replace('${FILENAME}', f)}`);
+}
+/** Many games are also on Steam. Only the same title counts, so art is never from another game. */
 async function fromSteam(g, fetch) {
-  const res = await fetch(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(plain(g.name))}&cc=us&l=english`, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) return [];
-  const hit = ((await res.json()).items || []).find((i) => i.type === 'app' && plain(i.name) === plain(g.name));
-  return hit ? steamArt(hit.id) : [];
+  let id = /^steam:(\d+)$/.exec(g.id || '')?.[1];
+  if (!id) {
+    const res = await fetch(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(bare(g.name))}&cc=us&l=english`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return [];
+    id = pickTitle(g.name, (await res.json()).items);
+  }
+  if (!id) return [];
+  let exact = []; try { exact = assetUrls((await steamItems([id], { include_assets: true }, fetch))[0]); } catch { /* use the usual address */ }
+  return [...steamArt(id), ...exact];
 }
 const steamArt = (id) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900.jpg`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/library_600x900.jpg`];
 
@@ -44,4 +75,4 @@ function imageType(b) {
   if (b.toString('latin1', 0, 3) === 'GIF') return 'image/gif';
   return null;
 }
-module.exports = { plain, epicImage, findArt, steamArt, imageType };
+module.exports = { plain, bare, pickTitle, steamItems, assetUrls, epicImage, findArt, steamArt, imageType };

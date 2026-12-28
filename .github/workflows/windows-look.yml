@@ -3,7 +3,7 @@ name: Windows look
 on:
   push:
     branches: ['claude/**']
-    paths: ['tools/*.js', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
+    paths: ['tools/look.js', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
-      - run: npx electron tools/probe.js
+      - run: npx electron tools/look.js
         shell: bash
         timeout-minutes: 4
       - uses: actions/upload-artifact@v4

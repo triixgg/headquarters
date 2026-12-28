@@ -105,7 +105,7 @@ let glassTheme = null;
 const calm = matchMedia('(prefers-reduced-transparency: reduce)');
 function dress(el) {
   const t = glassTheme;
-  if (!t || t.material === 'solid' || (t.shell === 'window' && el.matches('.bar')) || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
+  if (!t || t.material === 'solid' || (t.shell === 'window' && el.id === 'nav') || (t.shell === 'window' && el.matches('.bar')) || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   const dark = lum(t.colors.bg) < 0.25;

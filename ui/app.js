@@ -372,10 +372,9 @@ function openDetails(id) {
     h('div', {}, cover(g), h('div', { class: 'btns', style: { 'margin-top': '.8rem' } },
       act('Change cover', async () => { const img = await pickImage(900); if (img) again('setCover', id, img); }),
       g.coverV ? act('Reset', () => again('setCover', id, null)) : null)),
-    h('div', {}, h('h2', {}, g.name),
+    h('div', {}, h('h2', {}, g.name), h('button', { type: 'button', class: 'btn main nav-item big-play', onclick: () => { d.close(); start(g); } }, playLabel(g) === 'Install' ? icon('installed') : h('span', { class: 'play-mark' }, icon('play')), playLabel(g)),
       h('p', { class: 'muted' }, [STORES[g.store], g.lastPlayed ? `last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'not played yet', g.playMinutes ? `${hours(g.playMinutes)} played` : ''].filter(Boolean).join(', ')),
-      h('div', { class: 'btns' }, act(playLabel(g), () => { d.close(); start(g); }, 'main'),
-        act(g.fav ? 'Remove from favourites' : 'Add to favourites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
+      h('div', { class: 'btns' }, act(g.fav ? 'Remove from favourites' : 'Add to favourites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
       h('form', { onsubmit: save },
         h('label', { class: 'opt' }, 'Name', h('input', { class: 'field', name: 'name', value: g.name })),
         h('label', { class: 'opt' }, 'Genres', h('input', { class: 'field', name: 'genres', value: (g.genres || []).join(', '), placeholder: 'RPG, Adventure', title: 'Separate with commas. The first one is the main genre. Empty the box to look them up again.' })),
@@ -424,10 +423,15 @@ function storesPanel() {
       : h('div', { style: { display: 'grid', gap: '.6rem' } }, key, h('div', { class: 'btns' },
         h('button', { class: 'btn main', type: 'button', onclick: async () => { if (await call('setSteamKey', key.value)) toast('Key saved.'); } }, 'Save key'),
         h('button', { class: 'btn', type: 'button', onclick: () => call('openKeyPage') }, 'Get a key'))),
-    h('h3', { style: { 'font-size': '1.2rem', 'margin-top': '1.8rem' } }, `Headquarters ${state.app.version || ''}`),
-    h('p', { class: 'muted' }, updateText()),
-    state.app.state === 'ready' ? h('button', { class: 'btn main', type: 'button', onclick: () => call('installUpdate') }, 'Restart to update')
-      : ['current', 'error'].includes(state.app.state) ? h('button', { class: 'btn', type: 'button', onclick: () => call('checkUpdates') }, 'Check for updates') : null].filter(Boolean);
+    h('h3', { style: { 'font-size': '1.2rem', 'margin-top': '1.8rem' } }, 'Epic hours missing?'),
+    h('p', { class: 'muted' }, 'This copies a list of Epic’s files on this PC and the names of the fields inside them. It has no account details, game names or hours in it.'),
+    h('button', { class: 'btn', type: 'button', onclick: async () => { if (await call('epicReport')) toast('Copied. Paste it wherever you’re getting help.'); } }, 'Copy Epic report')].filter(Boolean);
+}
+function updates() {
+  const s = state.app.state;
+  return [h('p', { style: { margin: 0 } }, h('b', {}, `Headquarters ${state.app.version || ''}`)), h('p', { class: 'muted', style: { margin: 0 }, role: 'status' }, updateText()),
+    h('div', { class: 'btns' }, s === 'ready' ? h('button', { class: 'btn main', type: 'button', onclick: () => call('installUpdate') }, 'Restart to update')
+      : h('button', { class: 'btn', type: 'button', disabled: !['current', 'error'].includes(s), onclick: () => call('checkUpdates') }, s === 'checking' ? 'Checking…' : 'Check for updates'))];
 }
 
 function updateText() {
@@ -456,7 +460,7 @@ function stepBack() {
 function resetTheme() { useTheme(BASE); toast('Look reset. Undo brings your theme back.'); }
 
 function customizePanel() {
-  const t = ui.theme;
+  const t = ui.theme, clear = api.seeThrough && t.shell === 'window' && t.behind === 'desktop';
   const opt = (label, ...c) => h('label', { class: 'opt' }, h('span', {}, label), ...c);
   const color = (g, k, label) => opt(label, h('input', { type: 'color', value: t[g][k], oninput: (e) => { edit(`${g}.${k}`, (x) => { x[g][k] = e.target.value; }, false); note(); } }));
   const range = (k, label, unit = 'px', show = (v) => `${v}${unit}`) => {
@@ -538,16 +542,20 @@ function customizePanel() {
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
     group('Home page style', true, h('div', { class: 'presets' }, HOMES.map(homeButton)), h('p', { class: 'muted', style: { margin: 0 } }, 'These work with any theme.')),
     group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
-    group('Glass', false, choice('material', 'Surface'), range('glassTint', 'Tint', '%'), range('glassBlur', 'Blur'), range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
+    group('Glass', false, clear ? [range('deskTint', 'Tint', '%'), range('deskBlur', 'Blur', 'px', (v) => (v ? `${v}px` : 'Clear')),
+        opt('Keep text readable', h('input', { type: 'checkbox', checked: t.deskAuto, onchange: (e) => edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }) })),
+        h('p', { class: 'muted', style: { margin: 0 } }, 'These cover everything see-through: the menu, the top bar and the edges. Clear shows whatever is behind the window. With blur on you see your wallpaper, because Windows only lets an app blur that.')] : null,
+      choice('material', clear ? 'Panels' : 'Surface'), clear && t.material === 'solid' ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'Tint and blur also set how much of the wallpaper shows through behind the menu. Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
-    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? [choice('behind', 'Behind the menu'), t.behind === 'desktop' ? [range('deskTint', 'Desktop tint', '%'), opt('Keep text readable', h('input', { type: 'checkbox', checked: t.deskAuto, onchange: (e) => edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }) })), h('p', { class: 'muted', style: { margin: 0 } }, 'Keep text readable adds tint when your wallpaper is too light or dark for the menu text. Turn it off and set the tint to 0 for fully clear.')] : null] : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? choice('behind', 'Behind the menu') : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
     group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First colour'), color('sceneColors', 'b', 'Second colour'), color('sceneColors', 'c', 'Third colour'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
     group('Store colours', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
+    group('Updates', true, updates()),
     group('Custom CSS', false, h('p', { class: 'muted', style: { margin: 0 } }, 'Style anything the controls above don’t reach. If the app becomes unusable, press Ctrl+Shift+0 to reset the look.'), css),
   ];
 }
@@ -603,6 +611,15 @@ function pollPad() {
 }
 addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; requestAnimationFrame(pollPad); } });
 
+// ---------- the desktop behind the window ----------
+/** The app window moved or changed size, or the wallpaper changed. */
+function framed(f) {
+  if (!f) return;
+  Object.assign(document.body.dataset, { max: f.max, full: f.full });
+  desk = f.desk;
+  if (JSON.stringify(f.light) !== JSON.stringify(deskLight)) { deskLight = f.light; applyTheme(ui.theme); } else paintDesk(ui.theme);
+}
+
 // ---------- go ----------
 (async () => {
   const s = await api.load();
@@ -611,7 +628,6 @@ addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; reques
   if (s.error) return toast(s.error);
   take(s.value);
   api.onLibrary?.(take);
-  const framed = (f) => { if (!f) return; Object.assign(document.body.dataset, { max: f.max, full: f.full }); if (JSON.stringify(f.light) !== JSON.stringify(deskLight)) { deskLight = f.light; applyTheme(ui.theme); } };
   api.onFrame?.(framed); api.look?.({ symbol: ui.theme.colors.text }).then((r) => framed(r?.value));
   document.documentElement.classList.toggle('clear', !!api.seeThrough);
   if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen
