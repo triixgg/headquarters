@@ -70,7 +70,7 @@ body[data-nav=hidden] #nav{display:none}
 
 /* covers */
 .covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--card),100%),1fr));gap:var(--gap)}
-.row{display:flex;gap:var(--gap);overflow-x:auto;padding:12px 4px 14px;margin:-12px -4px 0;scroll-snap-type:x proximity}
+.row{display:flex;gap:var(--gap);overflow-x:auto;padding:12px 4px 14px;margin:-12px -4px 0;scroll-snap-type:x proximity;scroll-padding-inline:4px}
 .row .card{flex:0 0 var(--card);scroll-snap-align:start}
 .card{display:block;position:relative;min-width:0;content-visibility:auto;contain-intrinsic-size:auto var(--card) auto calc(var(--card)*1.6)}
 .covers .card,.row .card{contain:layout style}
@@ -140,7 +140,7 @@ body .wash .cover::after,body .wash .cover::before,.wash .art b{display:none}
 .chip:is(.on,:hover,:focus-visible){opacity:1}
 .chip.on{transform:translateY(-3px)} /* under the 4px that arrow keys count as another row */
 .chip.on .cover{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--accent)}
-.strip.row{scrollbar-width:none;padding:16px 8px 10px;margin:0 -8px}
+.strip.row{scroll-padding-inline:8px;scrollbar-width:none;padding:16px 8px 10px;margin:0 -8px}
 @container (max-width:560px){.show>.cover{display:none}.show{grid-template-columns:minmax(0,1fr)}}
 
 /* mosaic */
