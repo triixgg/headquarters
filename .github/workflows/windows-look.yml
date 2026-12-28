@@ -1,0 +1,26 @@
+# Opens test windows on a real Windows desktop and photographs them. Only runs on work branches.
+name: Windows look
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['tools/look.js', '.github/workflows/windows-look.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npx electron tools/look.js
+        shell: bash
+        timeout-minutes: 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: look/
