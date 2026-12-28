@@ -486,12 +486,12 @@ function customizePanel() {
   note();
 
   const swatch = (th) => {
-    const mine = !!th.sections && th !== BASE; // saved themes bring their own home page; built-in looks keep yours
-    const n = normalizeTheme(mine ? th : { ...th, sections: t.sections });
+    const mine = !!th.sections && th !== BASE; // saved themes bring their own home page and glass; built-in looks keep yours
+    const n = normalizeTheme(mine ? th : { ...th, sections: t.sections, deskTint: t.deskTint, deskAuto: t.deskAuto, deskBlur: t.deskBlur });
     return h('button', { class: 'preset', type: 'button', 'aria-pressed': String(n.name === t.name), onclick: () => useTheme(n) },
       h('i', { class: 'mini', 'data-nav': n.nav, 'data-shell': n.shell, style: { background: n.scene === 'none' ? n.colors.bg : `${sceneImage(n)} center/cover` } },
         h('b', { style: n.shell === 'window' ? {} : { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }),
-        h('s', { style: n.shell === 'window' ? { background: n.colors.bg } : {} }, h('u', { style: { background: n.colors.text, width: '58%' } }), h('u', { style: { background: n.colors.accent, width: '30%', height: '.5rem', 'border-radius': `${Math.min(n.radius / 3, 4)}px` } }))), h('span', {}, n.name));
+        h('s', { style: n.shell === 'window' ? { background: n.scene === 'none' ? n.colors.bg : `color-mix(in srgb, ${n.colors.bg} 45%, transparent)` } : {} }, h('u', { style: { background: n.colors.text, width: '58%' } }), h('u', { style: { background: n.colors.accent, width: '30%', height: '.5rem', 'border-radius': `${Math.min(n.radius / 3, 4)}px` } }))), h('span', {}, n.name));
   };
   const name = h('input', { class: 'field', value: t.name, 'aria-label': 'Theme name', style: { flex: '1', 'min-width': '0' } });
   const saveTheme = () => {
@@ -547,9 +547,9 @@ function customizePanel() {
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
     group('Home page style', true, h('div', { class: 'presets' }, HOMES.map(homeButton)), h('p', { class: 'muted', style: { margin: 0 } }, 'These work with any theme.')),
     group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
-    group('Glass', false, clear ? [deskTint(), range('deskBlur', 'Blur', 'px', (v) => (v ? `${v}px` : 'Clear')),
+    group('Glass', false, clear ? [deskTint(), opt('Blur what’s behind', h('input', { type: 'checkbox', checked: t.deskBlur, onchange: (e) => edit('deskBlur', (x) => { x.deskBlur = e.target.checked; }) })),
         opt('Keep text readable', h('input', { id: 'desk-auto', type: 'checkbox', checked: t.deskAuto, onchange: (e) => { edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }); renderPanel(); } })),
-        h('p', { class: 'muted', style: { margin: 0 } }, 'These cover everything see-through: the menu, the top bar and the edges. Clear shows whatever is behind the window. With blur on you see your wallpaper, because Windows only lets an app blur that.')] : null,
+        h('p', { class: 'muted', style: { margin: 0 } }, effects ? 'These cover everything see-through: the menu, the top bar and the edges. The blur comes from Windows and has one strength, so use Tint to make text easier to read.' : 'Blur needs Transparency effects turned on in Windows: Settings, Personalization, Colors.')] : null,
       choice('material', clear ? 'Panels' : 'Surface'), t.material === 'solid' && (clear || t.shell === 'open' || t.scene === 'none' || t.bgImage) ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], t.material === 'liquid' ? range('glassBend', 'Edge bend', '%') : null, t.material === 'solid' ? null : range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, t.material === 'solid' ? 'Choose Frosted or Liquid glass to see through panels and pop-ups as well.' : 'If scrolling stutters, use Frosted or Solid.')),
@@ -558,7 +558,7 @@ function customizePanel() {
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
-    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
+    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), t.bgImage || (t.shell === 'window' && t.scene !== 'none') ? [range(t.bgImage ? 'bgDim' : 'sceneDim', 'Tint', '%'), range('bgBlur', 'Blur')] : null),
     group('Store colors', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
     group('Updates', true, updates()),
     group('Custom CSS', false, h('p', { class: 'muted', style: { margin: 0 } }, 'Style anything the controls above don’t reach. If the app becomes unusable, press Ctrl+Shift+0 to reset the look.'), css),
@@ -618,11 +618,12 @@ addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; reques
 
 // ---------- the desktop behind the window ----------
 /** The app window moved or changed size, or the wallpaper changed. */
+let effects = true; // Windows' own switch for see-through effects
 function framed(f) {
   if (!f) return;
   Object.assign(document.body.dataset, { max: f.max, full: f.full });
-  desk = f.desk;
-  if (JSON.stringify(f.light) !== JSON.stringify(deskLight)) { deskLight = f.light; applyTheme(ui.theme); } else paintDesk(ui.theme);
+  if (f.effects !== undefined && f.effects !== effects) { effects = f.effects; if (state.panel === 'customize') renderPanel(); }
+  if (JSON.stringify(f.light) !== JSON.stringify(deskLight)) { deskLight = f.light; applyTheme(ui.theme); }
 }
 
 // ---------- go ----------
@@ -633,7 +634,7 @@ function framed(f) {
   if (s.error) return toast(s.error);
   take(s.value);
   api.onLibrary?.(take);
-  api.onFrame?.(framed); api.look?.({ symbol: ui.theme.colors.text }).then((r) => framed(r?.value));
+  api.onFrame?.(framed); api.look?.({}).then((r) => framed(r?.value));
   document.documentElement.classList.toggle('clear', !!api.seeThrough);
   if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen
 })();

@@ -3,28 +3,34 @@ name: Windows look
 on:
   push:
     branches: ['claude/**']
-    paths: ['tools/**', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
+    paths: ['tools/look.js', 'src/**', 'package.json', 'ui/**', '.github/workflows/windows-look.yml']
 permissions:
   contents: read
 jobs:
   look:
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
+      # This machine has no graphics card. Windows then leaves its own blur out unless told otherwise.
       - run: |
-          (Get-CimInstance Win32_OperatingSystem).Version
-          $env:TAG='a'; npx electron tools/probe.js
           reg add 'HKLM\SOFTWARE\Microsoft\Windows\Dwm' /v ForceEffectMode /t REG_DWORD /d 2 /f
           reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' /v EnableTransparency /t REG_DWORD /d 1 /f
           Stop-Process -Name dwm -Force; Start-Sleep 6
-          $env:TAG='b'; npx electron tools/probe.js
         shell: pwsh
+      - run: npx electron tools/look.js
+        shell: bash
         timeout-minutes: 4
+      # The packaged app has to find the library that talks to Windows.
+      - run: |
+          npx electron-builder --win dir --publish never > /dev/null
+          ELECTRON_RUN_AS_NODE=1 ./dist/win-unpacked/Headquarters.exe -e "const k=require('./dist/win-unpacked/resources/app.asar/node_modules/koffi');console.log('LOOK packaged library loads', typeof k.load('user32.dll').func)"
+        shell: bash
+        timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: always()
         with:

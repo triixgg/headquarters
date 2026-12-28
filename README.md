@@ -44,7 +44,7 @@ Covers come from files the stores keep on your PC, then from the store's image s
 
 ## See-through menu
 
-The window is see-through behind the menu, so your desktop shows there. In Customize, Layout: **Behind the menu** switches between your desktop and the theme's own wallpaper. Under Glass, **Tint** and **Blur** apply to everything see-through, and **Keep text readable** adds tint when your wallpaper needs it. With blur on, a blurred copy of your wallpaper is drawn, so other windows don't show.
+The window is see-through behind the menu, so your desktop shows there. In Customize, Layout: **Behind the menu** switches between your desktop and the theme's own wallpaper. Under Glass, **Tint** and **Blur what's behind** apply to everything see-through, and **Keep text readable** adds tint when your wallpaper needs it. Windows does the blurring, at one strength, and only while its Transparency effects are on. The Background section sets what the main panel shows behind your games.
 
 ## Folders and genres
 

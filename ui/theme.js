@@ -8,12 +8,12 @@ const BASE = {
   colors: { bg: '#0d0d0e', surface: '#19191b', text: '#f6f6f7', accent: '#ffffff' },
   storeColors: { steam: '#5b8fc7', epic: '#c9ccd1', xbox: '#4fae54', gog: '#a86bd1', ubisoft: '#3f7cf0', ea: '#ef5a4c', battlenet: '#35b1e6', manual: '#f0b13a' },
   headFont: 'Segoe UI', bodyFont: 'Segoe UI', headWeight: 600, headStretch: 100, textSize: 15,
-  shell: 'window', behind: 'desktop', deskTint: 30, deskAuto: true, deskBlur: 0, nav: 'left', navWidth: 264,
+  shell: 'window', behind: 'desktop', deskTint: 30, deskAuto: true, deskBlur: false, nav: 'left', navWidth: 264,
   cardSize: 168, ratio: '2/3', gap: 18, radius: 14, corners: 'round', titles: 'below', storeMark: 'none', hover: 'lift', click: 'details',
   contentPad: 26, contentMax: 0, dimUninstalled: true,
   material: 'solid', floating: false, glassTint: 24, glassBlur: 14, glassBend: 45, glassShine: 60,
   scene: 'desert', sceneColors: { a: '#2b6c92', b: '#a83c0c', c: '#4d0d08' },
-  bgImage: '', bgDim: 60, bgBlur: 0,
+  bgImage: '', bgDim: 60, bgBlur: 0, sceneDim: 25,
   sections: [
     { title: 'Totals', source: 'all', view: 'stats', limit: 0 },
     { title: 'Hours per day', source: 'all', view: 'days', limit: 0 },
@@ -79,7 +79,7 @@ const CHOICES = {
 };
 const RANGES = {
   navWidth: [150, 340], cardSize: [90, 420], gap: [0, 60], radius: [0, 40], contentPad: [8, 120], contentMax: [0, 2400],
-  textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], deskTint: [0, 90], deskBlur: [0, 40], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
+  textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], sceneDim: [0, 95], deskTint: [0, 90], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -99,6 +99,7 @@ function normalizeTheme(t) {
   for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
   if (!('shell' in t) && 'css' in t) out.shell = 'open'; // saved before 0.7, when every theme was edge to edge
   if (!('behind' in t) && t.bgImage) out.behind = 'painted'; // a picture picked before 0.8 keeps showing
+  out.deskBlur = t.deskBlur === true || t.deskBlur > 0; // a number of pixels in 0.9
   for (const k of ['dimUninstalled', 'floating', 'deskAuto']) if (typeof t[k] === 'boolean') out[k] = t[k];
   if (typeof t.bgImage === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(t.bgImage)) out.bgImage = t.bgImage;
   if (Array.isArray(t.sections)) {
@@ -148,32 +149,6 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
 const inkOn = (hex) => (contrast(hex, '#ffffff') >= contrast(hex, '#111418') ? '#ffffff' : '#111418');
 const fontStack = (f, fallback) => `"${f.replace(/["\\;{}]/g, '')}", ${fallback}`;
 
-let desk = null, deskDrawn = ''; // where the window sits on the desktop, and the wallpaper that is drawn
-/** With blur on, draws a blurred copy of the wallpaper behind everything see-through, lined up with the real one. */
-function paintDesk(t) {
-  const c = document.getElementById('desk'), on = !!desk && t.deskBlur > 0 && document.body.dataset.behind === 'desktop';
-  c.hidden = !on;
-  if (!on) return;
-  c.style.width = `${desk.w}px`; c.style.height = `${desk.h}px`; c.style.transform = `translate(${desk.x}px,${desk.y}px)`;
-  const key = [desk.v, desk.fit, desk.color, desk.none, desk.w, desk.h, t.deskBlur].join();
-  if (key === deskDrawn) return;
-  deskDrawn = key;
-  const k = 0.25, g = c.getContext('2d'); // a quarter of the size is plenty once blurred
-  const draw = (img) => {
-    if (deskDrawn !== key) return;
-    c.width = Math.round(desk.w * k); c.height = Math.round(desk.h * k);
-    g.fillStyle = desk.color; g.fillRect(0, 0, c.width, c.height);
-    if (!img) return;
-    const s = { stretch: 0, fit: Math.min(c.width / img.width, c.height / img.height), center: k / devicePixelRatio }[desk.fit] ?? Math.max(c.width / img.width, c.height / img.height);
-    const w = s ? img.width * s : c.width, h = s ? img.height * s : c.height, at = [(c.width - w) / 2, (c.height - h) / 2, w, h];
-    g.drawImage(img, ...at); // sharp underneath, so the blur doesn't fade out at the screen's edges
-    g.filter = `blur(${t.deskBlur * k}px)`; g.drawImage(img, ...at); g.filter = 'none';
-  };
-  if (desk.none) return draw(null);
-  const img = new Image();
-  img.onload = () => draw(img); img.onerror = () => draw(null);
-  img.src = desk.src || `cover://desk/?v=${desk.v}`;
-}
 let deskLight = null; // how dark and light the desktop wallpaper is, when known
 /** The theme's tint, raised only as far as the menu text needs on this wallpaper. */
 function deskTintFor(t, light) {
@@ -197,15 +172,14 @@ function applyTheme(t) {
   set('corner', t.corners === 'cut' ? 'bevel' : 'round');
   set('ratio', t.ratio.replace('/', ' / '));
   set('content-max', t.contentMax >= 400 ? `${t.contentMax}px` : 'none');
-  set('dim', `${t.bgDim}%`);
+  set('dim', `${t.bgDim}%`); set('main-dim', `${t.bgImage ? t.bgDim : t.sceneDim}%`); set('main-blur', t.bgBlur ? `blur(${t.bgBlur}px)` : 'none');
   set('bg-image', t.bgImage ? `url("${t.bgImage}")` : sceneImage(t));
   set('desk-tint', `${deskTintFor(t, deskLight)}%`);
   set('tint', `${t.glassTint}%`); set('glass-blur', `${t.glassBlur}px`); set('shine', t.glassShine / 100);
   r.style.colorScheme = lum(t.colors.bg) < 0.25 ? 'dark' : 'light';
   Object.assign(document.body.dataset, { shell: t.shell, behind: window.headquarters?.seeThrough && t.shell === 'window' ? t.behind : 'painted', nav: t.nav, titles: t.titles, storemark: t.storeMark, hover: t.hover, dim: t.dimUninstalled, bg: t.bgImage ? 'photo' : t.scene === 'none' ? 'none' : 'scene', material: t.material, floating: t.floating });
   document.getElementById('custom-css').textContent = t.css;
-  window.headquarters?.look?.({ symbol: t.colors.text });
+  window.headquarters?.look?.({ symbol: t.colors.text, blur: t.deskBlur && document.body.dataset.behind === 'desktop' });
   dressAll(t);
-  paintDesk(t);
 }
 if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn };

@@ -1,7 +1,7 @@
 {
   "name": "headquarters",
   "productName": "Headquarters",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "One launcher for every PC game you own, with a UI you can rebuild.",
   "main": "src/main.js",
   "private": true,
@@ -33,6 +33,7 @@
     }
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "koffi": "3.5.1"
   }
 }

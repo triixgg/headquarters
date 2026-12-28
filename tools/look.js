@@ -75,7 +75,20 @@ app.whenReady().then(async () => {
     say('dragged onto folder', await js(`JSON.stringify(state.games.filter((g)=>g.tags?.length).map((g)=>[g.name,g.tags]))`)); }
   say('genres in app', await js(`JSON.stringify(genres())`));
   win.setFullScreen(true); await wait(900); say('fullscreen strip', await js(`getComputedStyle(document.querySelector('#strip')).height`)); win.setFullScreen(false); await wait(700);
-  await js(`go('home')`); await theme('Last light'); await js(`ui.theme.deskBlur=16;applyTheme(ui.theme);openPanel('customize')`); await js(`document.querySelectorAll('#panel details').forEach((d)=>{d.open=['Glass','Updates'].includes(d.dataset.k)})`); await wait(900); say('desk', await js('JSON.stringify(desk)')); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
+  await js(`go('home')`); await theme('Last light'); await js(`applyTheme(ui.theme);openPanel('customize')`); await js(`document.querySelectorAll('#panel details').forEach((d)=>{d.open=['Glass','Updates'].includes(d.dataset.k)})`); await wait(900); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
+  // Another window behind the app: it has to show through sharp without blur, and smeared with it.
+  const text = new BrowserWindow({ x: 0, y: 0, width: 1024, height: 700, frame: false }); await text.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;font:15px Arial;background:repeating-linear-gradient(90deg,#c33 0 80px,#fff 80px 160px)">' + '<b>Another app behind the window.</b> '.repeat(500))); win.moveTop(); win.focus();
+  const detail = async (n) => {
+    const f = path.join(out, `d.png`), r = win.getBounds(); await ps(`$i=New-Object System.Drawing.Bitmap 230,30; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(${r.x + 14},${r.y + r.height - 130},0,0,$i.Size); $i.Save('${f}')`);
+    const px = nativeImage.createFromPath(f).toBitmap(); let sum = 0; for (let i = 4; i < px.length; i += 4) sum += Math.abs(px[i + 1] - px[i - 3]); say('detail behind,', n, (sum / (px.length / 4)).toFixed(2));
+  };
+  const blur = async (on) => { await js(`ui.theme.deskBlur=${on};ui.theme.deskAuto=false;ui.theme.deskTint=20;applyTheme(ui.theme)`); await wait(900); };
+  await theme('Headquarters'); await blur(false); await detail('blur off'); await shot('8-clear');
+  await blur(true); await detail('blur on'); await shot('9-blur');
+  win.blur(); text.focus(); win.moveTop(); await wait(500); await detail('blur on, other window active'); win.focus();
+  win.maximize(); await wait(900); await detail('blur on, maximized'); win.unmaximize(); await wait(900); await detail('blur on, restored');
+  win.minimize(); await wait(600); win.restore(); await wait(900); await detail('blur on, after minimize'); win.hide(); await wait(400); win.show(); await wait(700); await detail('blur on, after tray');
+  await blur(false); await detail('blur off again'); text.destroy();
   await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   say('epic report', (await js(`api.epicReport().then((r)=>r.value||r.error)`)).replace(/\n/g, ' / ').slice(0, 300));

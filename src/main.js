@@ -13,6 +13,7 @@ const { findArt, imageType } = require('./art');
 const { startUpdates } = require('./updates');
 const { findGenres } = require('./genres');
 const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
+const { allowSnapping, blurBehind } = require('./windows');
 const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
@@ -37,22 +38,21 @@ const FRAME = process.platform === 'win32'
   ? { transparent: true, backgroundColor: '#00000000', titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: STRIP } }
   : { backgroundColor: '#0c0d0f' };
 let paper = { at: 0, light: null };
-const paperFile = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
-/** How Windows lays the wallpaper out, for drawing a blurred copy of it. */
-let paperStyle = { fit: 'fill', color: '#000000', none: false };
-function readPaperStyle(done) {
-  const ask = (key, name) => new Promise((r) => execFile('reg', ['query', key, '/v', name], { windowsHide: true }, (e, o) => r(e ? null : (new RegExp(`${name}\\s+REG_\\w+ *(.*)`).exec(o)?.[1] || '').trim())));
-  Promise.all([ask('HKCU\\Control Panel\\Desktop', 'WallpaperStyle'), ask('HKCU\\Control Panel\\Desktop', 'WallPaper'), ask('HKCU\\Control Panel\\Colors', 'Background')]).then(([style, file, rgb]) => {
-    const c = /^(\d+) (\d+) (\d+)$/.exec(rgb || '');
-    paperStyle = { fit: { 0: 'center', 2: 'stretch', 6: 'fit', 22: 'span' }[style] || 'fill', none: file === '', color: c ? `#${c.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}` : '#000000' };
-    done();
-  });
+/** With Windows' "Transparency effects" switched off, a blurred window would turn solid black, so it stays clear. */
+let effects = true;
+function readEffects(done) {
+  execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', '/v', 'EnableTransparency'], { windowsHide: true }, (e, o) => { effects = !!e || !/0x0\s*$/.test(o.trim()); done(); });
+}
+let wantBlur = false, blurred = false;
+function applyBlur() {
+  const on = wantBlur && effects;
+  if (process.platform === 'win32' && win && !win.isDestroyed() && on !== blurred && blurBehind(win, on)) blurred = on;
 }
 /** How dark and how light the desktop wallpaper is (0 to 1), so the menu text can be kept readable on it. */
 function wallpaper() {
   if (process.platform !== 'win32') return null;
   try {
-    const f = paperFile(), at = fs.statSync(f).mtimeMs;
+    const f = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'), at = fs.statSync(f).mtimeMs;
     if (at !== paper.at) {
       const px = nativeImage.createFromBuffer(fs.readFileSync(f)).resize({ width: 48, height: 27 }).toBitmap(), all = [];
       for (let i = 0; i < px.length; i += 4) all.push((px[i + 2] * 0.3 + px[i + 1] * 0.59 + px[i] * 0.11) / 255);
@@ -62,22 +62,11 @@ function wallpaper() {
   } catch { paper = { at: 0, light: null }; }
   return paper.light;
 }
-/** See-through windows lack the resizable-frame style (WS_THICKFRAME), and Windows won't snap a window without it.
- *  Once set it stays for as long as the window exists. The script must not contain double quotes. */
-function allowSnapping() {
-  const h = win.getNativeWindowHandle(), id = h.length === 8 ? h.readBigInt64LE().toString() : String(h.readInt32LE());
-  const script = `$c = '[DllImport(~user32.dll~, EntryPoint=~GetWindowLongPtrW~)] public static extern IntPtr Get(IntPtr h, int i); [DllImport(~user32.dll~, EntryPoint=~SetWindowLongPtrW~)] public static extern IntPtr Set(IntPtr h, int i, IntPtr v); [DllImport(~user32.dll~)] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);'.Replace('~', [string][char]34)
-Add-Type -Namespace HQ -Name Win -MemberDefinition $c
-$h = [IntPtr]${id}
-[void][HQ.Win]::Set($h, -16, [IntPtr]([HQ.Win]::Get($h, -16).ToInt64() -bor 0x40000))
-[void][HQ.Win]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x37)`;
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 60_000 }, () => {});
-}
 const frame = () => {
   const b = win.getBounds(), s = screen.getDisplayMatching(b), same = (a) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   const full = win.isFullScreen() || same(s.bounds);
-  return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper(),
-    desk: process.platform === 'win32' ? { v: paper.at, ...paperStyle, x: s.bounds.x - b.x, y: s.bounds.y - b.y, w: s.bounds.width, h: s.bounds.height } : null };
+  return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper(), effects };
+};
 };
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
@@ -109,7 +98,7 @@ function start() {
   // Windows reports some of these late or not at all for see-through windows, so check again once things settle.
   let was = '', later;
   const tell = () => { if (win.isDestroyed()) return; const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
-  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'move', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
+  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
   win.on('close', (e) => {
     if (!frame().max) { db.data.bounds = win.getBounds(); db.save(); }
     // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
@@ -122,9 +111,10 @@ function start() {
       if (![0xf032, 0xf122].includes(w.readUInt32LE(0) & 0xffff) || win.isFullScreen()) return;
       setTimeout(() => { if (win.isDestroyed()) return; if (frame().max) win.unmaximize(); else win.maximize(); }, 0);
     });
-    readPaperStyle(tell);
-    win.once('show', allowSnapping);
-    win.on('focus', () => readPaperStyle(tell));
+    const checkEffects = () => readEffects(() => { applyBlur(); tell(); });
+    checkEffects();
+    allowSnapping(win);
+    win.on('focus', checkEffects);
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -266,7 +256,6 @@ async function download(url) {
 }
 async function serveCover(req) {
   try {
-    if (new URL(req.url).host === 'desk') return (await localImage(paperFile())) || new Response(null, { status: 404 });
     const id = decodeURIComponent(new URL(req.url).pathname.slice(1));
     const g = allGames().find((x) => x.id === id);
     if (g) {
@@ -321,6 +310,7 @@ async function fillGenres() {
 /** Matches the window buttons to the theme. Returns whether the window fills the screen. */
 const look = (o) => {
   if (process.platform === 'win32' && /^#[0-9a-f]{6}$/i.test(o?.symbol)) win.setTitleBarOverlay({ color: '#00000000', symbolColor: o.symbol, height: STRIP });
+  if (typeof o?.blur === 'boolean') { wantBlur = o.blur; applyBlur(); }
   return frame();
 };
 
