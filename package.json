@@ -1,7 +1,7 @@
 {
   "name": "headquarters",
   "productName": "Headquarters",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "One launcher for every PC game you own, with a UI you can rebuild.",
   "main": "src/main.js",
   "private": true,
