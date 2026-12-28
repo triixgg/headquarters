@@ -98,6 +98,7 @@ test('looks saved before 0.6 carry over', () => {
   assert.equal(edited.theme.name, BASE.name); assert.deepEqual(edited.saved.map((t) => t.name), ['Mine', 'Mine (my changes)']); assert.equal(edited.saved[1].colors.bg, '#202020');
   assert.deepEqual(loadLook(JSON.parse(JSON.stringify(edited))), edited, 'only happens once');
   assert.equal(loadLook(null).theme.name, BASE.name);
+  assert.equal(normalizeTheme({ sections: [{ title: 'Favourites', source: 'favorites', view: 'row' }] }).sections[0].title, 'Favorites');
   const older = { ...mine }; delete older.shell;
   assert.equal(loadLook({ v: 2, theme: older, saved: [older] }).theme.shell, 'open', 'themes saved edge to edge stay that way');
   assert.equal(normalizeTheme(PRESETS[1]).shell, 'window');

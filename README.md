@@ -19,7 +19,7 @@ To try the interface without installing anything, open `ui/index.html` in a brow
 | Store | Installed games | Owned but not installed | How games start |
 |---|---|---|---|
 | Steam | Yes | Yes, with a free Web API key (Stores panel) | Steam link |
-| Epic Games (classic and new launcher) | Yes | Yes, from the launcher's local catalogue | Epic link |
+| Epic Games (classic and new launcher) | Yes | Yes, from the launcher's local catalog | Epic link |
 | Xbox / Game Pass | Yes | No | Windows app ID |
 | GOG | Yes | No | Game's own .exe |
 | Ubisoft Connect | Yes | No | Ubisoft link |
@@ -40,7 +40,7 @@ The Hours per day chart starts on the day you first run version 0.7, because sto
 
 ## Covers
 
-Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
+Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalog and then searches Steam for the exact title. Those requests contain only the game's ID or name.
 
 ## See-through menu
 
@@ -54,7 +54,7 @@ The window is see-through behind the menu, so your desktop shows there. In Custo
 
 ## Look
 
-Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape. **Home page style** changes what the home page shows: Overview, Stage, Cinema, Mosaic, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
+Open Customize (Ctrl+,). **Themes** change colors, fonts, menu and cover shape. **Home page style** changes what the home page shows: Overview, Stage, Cinema, Mosaic, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
 
 ## Keys
 

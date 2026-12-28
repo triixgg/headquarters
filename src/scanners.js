@@ -137,7 +137,7 @@ async function epic(ctx) {
   const modern = ctx.localAppData ? [path.join(ctx.localAppData, 'com.epicgames.eglv2')] : [];
   if (ctx.probe.epicData && path.isAbsolute(ctx.probe.epicData)) { classic.push(ctx.probe.epicData); modern.push(ctx.probe.epicData); }
 
-  // Catalogue: item id -> { title, cats, art, app, namespace }
+  // Catalog: item id -> { title, cats, art, app, namespace }
   const catalog = new Map(), owned = new Map();
   const learn = (it, id) => {
     if (!it || typeof it !== 'object' || !(it.id || id)) return null;

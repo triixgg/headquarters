@@ -7,7 +7,7 @@ const TAGS = {
   19: 'Action', 21: 'Adventure', 122: 'RPG', 1774: 'Shooter', 1663: 'Shooter', 3814: 'Shooter', 9: 'Strategy', 1676: 'Strategy', 1677: 'Strategy',
   599: 'Simulation', 699: 'Racing', 701: 'Sports', 1664: 'Puzzle', 1625: 'Platformer', 1667: 'Horror', 1743: 'Fighting', 1662: 'Survival',
   1716: 'Roguelike', 3959: 'Roguelike', 3810: 'Sandbox', 1695: 'Open world', 128: 'MMO', 1754: 'MMO', 597: 'Casual', 1666: 'Card games', 32322: 'Card games',
-  1621: 'Music', 1752: 'Music', 3799: 'Visual novel', 1687: 'Stealth', 12472: 'Management', 4328: 'Management', 1645: 'Tower defence',
+  1621: 'Music', 1752: 'Music', 3799: 'Visual novel', 1687: 'Stealth', 12472: 'Management', 4328: 'Management', 1645: 'Tower defense',
 };
 const GENRES = [...new Set(Object.values(TAGS))].sort();
 // Big games that aren't on Steam, or are listed there under another name.

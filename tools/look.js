@@ -61,9 +61,9 @@ app.whenReady().then(async () => {
   b = win.getBounds(); await drag(b.x + 300, b.y + b.height - 2, b.x + 300, b.y + b.height - 42); await wait(300); say('resize bottom -40', box());
   b = win.getBounds(); await drag(b.x + 1, b.y + 300, b.x + 31, b.y + 300); await wait(300); say('resize left +30', box());
   b = win.getBounds(); await click(b.x + 90, b.y + 150); await wait(400); say('menu click opens', await js('state.page'));
-  await click(b.x + 450, b.y + 12, 2); await wait(900); say('double-click strip maximised', box(), win.isMaximized(), await js('document.body.dataset.max')); await shot('2-max');
+  await click(b.x + 450, b.y + 12, 2); await wait(900); say('double-click strip maximized', box(), win.isMaximized(), await js('document.body.dataset.max')); await shot('2-max');
   { const c = win.getBounds(); await click(c.x + 450, c.y + 12, 2); await wait(900); say('double-click again', box()); }
-  { const c = win.getBounds(); await click(c.x + c.width - 70, c.y + 14); await wait(900); say('window button maximises', box(), await js('document.body.dataset.max')); }
+  { const c = win.getBounds(); await click(c.x + c.width - 70, c.y + 14); await wait(900); say('window button maximizes', box(), await js('document.body.dataset.max')); }
   const m = win.getBounds(); await click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', box());
   await ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,1,0);[N.U]::keybd_event(0x25,0,3,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box()); { win.setBounds({ x: 200, y: 100, width: 800, height: 560 }); await wait(400); await ps(`function M($x,$y){[void][N.U]::SetCursorPos($x,$y);[N.U]::mouse_event(1,0,0,0,0);Start-Sleep -m 60}; M 600 112;[N.U]::mouse_event(2,0,0,0,0);M 620 130;M 800 200;M 1000 300;M 1020 300;M 1023 300;Start-Sleep -m 500;[N.U]::mouse_event(4,0,0,0,0)`); await wait(900); say('dragged to right edge', box()); }
   await ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);

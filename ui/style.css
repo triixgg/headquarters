@@ -180,7 +180,7 @@ body[data-hover=glow] .card:is(:hover,:focus-visible) .cover{box-shadow:0 0 0 3p
 .about .acts{display:flex;gap:.7rem;margin-top:1.5rem;flex-wrap:wrap}
 .about .btn.main{padding:.7rem 2.2rem;font-size:1.1rem}
 .about .btn{padding:.7rem 1.3rem}
-/* the game's own art, blurred, behind its name; the panel colour covers the side the text is on */
+/* the game's own art, blurred, behind its name; the panel color covers the side the text is on */
 .wash{position:absolute;inset:0;z-index:-1;overflow:hidden}
 .wash .cover{position:absolute;inset:-20% -8%;aspect-ratio:auto;border-radius:0;filter:blur(38px) saturate(1.3);opacity:.75}
 body .wash .cover::after,body .wash .cover::before,.wash .art b{display:none}

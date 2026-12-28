@@ -47,14 +47,14 @@ const HOMES = [
   { name: 'Overview', about: 'Your totals, hours per day, recent games and stores.', sections: BASE.sections,
     sketch: [...cells(4, 4, 20, 10, 4, 24, 1), [4, 17, 92, 20, 0], [4, 40, 44, 12, 0], [52, 40, 44, 12, 0], ...cells(4, 55, 13, 6, 6, 15.8, 0)] },
   { name: 'Stage', about: 'One game up front. Move along the strip to change it.', sections: [
-    { title: 'Jump back in', source: 'recent', view: 'stage', limit: 12 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
+    { title: 'Jump back in', source: 'recent', view: 'stage', limit: 12 }, { title: 'Favorites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
     sketch: [[4, 4, 92, 30, 0], [8, 22, 30, 7, 1], [76, 8, 15, 22, 1], ...cells(4, 38, 9, 9, 9, 10.4, 0), ...cells(4, 51, 13, 9, 6, 15.8, 0)] },
   { name: 'Cinema', about: 'A wide banner over scrolling rows.', sections: [
-    { title: 'Continue playing', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Recently played', source: 'recent', view: 'row', limit: 20 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 },
+    { title: 'Continue playing', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Recently played', source: 'recent', view: 'row', limit: 20 }, { title: 'Favorites', source: 'favorites', view: 'row', limit: 20 },
     { title: 'Most played', source: 'mostplayed', view: 'row', limit: 20 }, { title: 'Not installed', source: 'uninstalled', view: 'row', limit: 0 }],
     sketch: [[4, 4, 92, 24, 1], ...cells(4, 32, 13, 12, 6, 15.8, 0), ...cells(4, 48, 13, 12, 6, 15.8, 0)] },
   { name: 'Mosaic', about: 'Big and small tiles for what you play most lately.', sections: [
-    { title: 'Lately', source: 'recent', view: 'mosaic', limit: 8 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
+    { title: 'Lately', source: 'recent', view: 'mosaic', limit: 8 }, { title: 'Favorites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
     sketch: [[4, 4, 38, 38, 1], [45, 4, 16, 17, 0], [45, 25, 16, 17, 0], [64, 4, 16, 38, 1], [83, 4, 13, 17, 0], [83, 25, 13, 17, 0], ...cells(4, 46, 16, 14, 5, 19, 0)] },
   { name: 'Gallery', about: 'Every cover, nothing else.', sections: [{ title: 'All games', source: 'all', view: 'covers', limit: 0 }],
     sketch: [4, 23.5, 43].flatMap((y) => cells(4, y, 13, 17, 6, 15.8, 0)) },
@@ -66,7 +66,7 @@ const CHOICES = {
   nav: { left: 'Left', right: 'Right', top: 'Top', hidden: 'Hidden' },
   ratio: { '2/3': 'Tall', '3/4': 'Box', '1/1': 'Square', '16/9': 'Wide' },
   titles: { below: 'Below', over: 'On cover', none: 'None' },
-  storeMark: { bar: 'Colour bar', text: 'Name', none: 'None' },
+  storeMark: { bar: 'Color bar', text: 'Name', none: 'None' },
   hover: { lift: 'Lift', zoom: 'Zoom', glow: 'Glow', none: 'None' },
   click: { details: 'Shows details', play: 'Starts it' },
   material: { solid: 'Solid', frosted: 'Frosted glass', liquid: 'Liquid glass' },
@@ -104,7 +104,8 @@ function normalizeTheme(t) {
   if (Array.isArray(t.sections)) {
     out.sections = t.sections.slice(0, 30).filter((s) => s && typeof s === 'object').map((s) => ({
       // The shelf of spines is gone. Themes saved with one get a cover grid in its place.
-      title: s.view === 'spines' && s.title === 'On the shelf' ? 'Installed' : String(s.title ?? '').slice(0, 80), source: String(s.source ?? 'all').slice(0, 60),
+      title: s.view === 'spines' && s.title === 'On the shelf' ? 'Installed' : s.title === 'Favourites' ? 'Favorites' : String(s.title ?? '').slice(0, 80), // British spelling until 0.9.1
+      source: s.source === 'genre:Tower defence' ? 'genre:Tower defense' : String(s.source ?? 'all').slice(0, 60),
       view: Object.hasOwn(CHOICES.view, s.view) ? s.view : 'covers', limit: clamp(Number(s.limit) || 0, [0, 500]),
       ...(s.size === 'half' ? { size: 'half' } : {}),
     }));
@@ -154,14 +155,14 @@ function paintDesk(t) {
   c.hidden = !on;
   if (!on) return;
   c.style.width = `${desk.w}px`; c.style.height = `${desk.h}px`; c.style.transform = `translate(${desk.x}px,${desk.y}px)`;
-  const key = [desk.v, desk.fit, desk.colour, desk.none, desk.w, desk.h, t.deskBlur].join();
+  const key = [desk.v, desk.fit, desk.color, desk.none, desk.w, desk.h, t.deskBlur].join();
   if (key === deskDrawn) return;
   deskDrawn = key;
   const k = 0.25, g = c.getContext('2d'); // a quarter of the size is plenty once blurred
   const draw = (img) => {
     if (deskDrawn !== key) return;
     c.width = Math.round(desk.w * k); c.height = Math.round(desk.h * k);
-    g.fillStyle = desk.colour; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = desk.color; g.fillRect(0, 0, c.width, c.height);
     if (!img) return;
     const s = { stretch: 0, fit: Math.min(c.width / img.width, c.height / img.height), center: k / devicePixelRatio }[desk.fit] ?? Math.max(c.width / img.width, c.height / img.height);
     const w = s ? img.width * s : c.width, h = s ? img.height * s : c.height, at = [(c.width - w) / 2, (c.height - h) / 2, w, h];
@@ -177,7 +178,7 @@ let deskLight = null; // how dark and light the desktop wallpaper is, when known
 /** The theme's tint, raised only as far as the menu text needs on this wallpaper. */
 function deskTintFor(t, light) {
   if (!t.deskAuto || !light) return t.deskTint;
-  const grey = light[lum(t.colors.text) > 0.4 ? 1 : 0], hex = `#${Math.round(grey * 255).toString(16).padStart(2, '0').repeat(3)}`;
+  const gray = light[lum(t.colors.text) > 0.4 ? 1 : 0], hex = `#${Math.round(gray * 255).toString(16).padStart(2, '0').repeat(3)}`;
   let tint = t.deskTint;
   while (tint < 85 && contrast(t.colors.text, mix(hex, t.colors.bg, tint / 100)) < 4.5) tint += 5;
   return tint;

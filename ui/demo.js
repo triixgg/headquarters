@@ -12,7 +12,7 @@ if (!window.headquarters) {
     ['steam', 'Tin Prophet', 1, 45, 60], ['gog', 'Vellum', 0, 0, 0], ['steam', 'Glasshouse Zero', 1, 1520, 5],
     ['ea', 'Sunday Eleven', 1, 0, 0], ['epic', 'Overgrowth Station', 1, 0, 18], ['manual', 'Pocket Dungeon Jam', 1, 95, 2],
     ['steam', 'Quiet Artillery', 1, 330, 90], ['xbox', 'Bramble Knights', 1, 0, 10], ['steam', 'Signal to Nowhere', 0, 0, 0],
-    ['ubisoft', 'Harbour of Wolves', 1, 0, 0], ['steam', 'Ropewalker', 1, 75, 33], ['epic', 'Dust Choir', 1, 0, 0],
+    ['ubisoft', 'Harbor of Wolves', 1, 0, 0], ['steam', 'Ropewalker', 1, 75, 33], ['epic', 'Dust Choir', 1, 0, 0],
   ];
   const kinds = [['Adventure', 'Puzzle'], ['Strategy', 'Management'], ['Racing', 'Action'], ['Adventure', 'RPG'], ['Horror', 'Adventure'], ['Shooter', 'Action'], ['Action', 'Platformer'], ['Strategy', 'RPG'], ['Racing', 'Sports'], ['RPG', 'MMO'], ['Puzzle', 'Casual'], ['Racing']];
   const day = 864e5, now = Date.now();

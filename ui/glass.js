@@ -63,7 +63,7 @@ function sceneImage(t) {
 }
 
 // ---------- lens ----------
-// A displacement map: red shifts sideways, green up and down, mid-grey leaves a
+// A displacement map: red shifts sideways, green up and down, mid-gray leaves a
 // pixel alone. Only the rim is curved, the way a thick slab of glass is.
 const lenses = new Map();
 function lensFor(w, h, r, bend) {
@@ -109,7 +109,7 @@ function dress(el) {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   const dark = lum(t.colors.bg) < 0.25;
-  // Pull what's behind towards the theme's light or dark side, so text stays readable over any cover.
+  // Pull what's behind toward the theme's light or dark side, so text stays readable over any cover.
   const tone = dark ? 'saturate(1.5) brightness(.62)' : 'saturate(1.35) contrast(.62) brightness(1.28)';
   const lens = t.material === 'liquid' && t.glassBend ? `url(#${lensFor(w, h, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0), t.glassBend * 1.6)}) ` : '';
   el.style.setProperty('backdrop-filter', `${lens}blur(${t.glassBlur + (el.matches('#panel,#details') ? 16 : 0)}px) ${tone}`);

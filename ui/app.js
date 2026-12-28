@@ -57,7 +57,7 @@ function ago(ms) {
 const hours = (m) => (!m ? '' : m < 60 ? `${m} min` : `${Math.round(m / 60).toLocaleString()} h`);
 
 // ---------- choosing games ----------
-const SOURCES = { all: 'All games', installed: 'Installed', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favourites', hidden: 'Hidden' };
+const SOURCES = { all: 'All games', installed: 'Installed', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favorites', hidden: 'Hidden' };
 const NONE = 'No genre';
 /** Genres in the library, fullest first, with the games that have none at the end. */
 function genres() {
@@ -121,7 +121,7 @@ function stats(list) {
     box('all', 'Games', list.length, `${list.filter((g) => g.installed).length} installed`),
     box('clock', 'Hours played', Math.round(mins / 60), week ? `+${hours(week)} this week` : null),
     box('calendar', 'Played lately', list.filter((g) => g.lastPlayed > month).length, 'last 28 days'),
-    box('favorites', 'Favourites', list.filter((g) => g.fav).length));
+    box('favorites', 'Favorites', list.filter((g) => g.fav).length));
 }
 /** The last n days, oldest first; `back` skips that many days before today. */
 function lastDays(n, back = 0) {
@@ -205,7 +205,7 @@ function section(s, home) {
     list.length ? (VIEWS[s.view] || VIEWS.covers)(list) : emptyNote(s.source));
 }
 function emptyNote(src) {
-  const say = { favorites: 'No favourites yet. Open a game and choose Add to favourites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.' }[src] || 'No games here yet.';
+  const say = { favorites: 'No favorites yet. Open a game and choose Add to favorites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.' }[src] || 'No games here yet.';
   return h('p', { class: 'empty' }, say);
 }
 
@@ -239,7 +239,7 @@ function renderNav() {
   const scroll = $('#nav .links')?.scrollTop || 0;
   $('#nav').replaceChildren(
     brand(),
-    h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favourites', n((g) => g.fav)),
+    h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favorites', n((g) => g.fav)),
       state.games.some((g) => g.hidden) ? link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length) : null,
       v.length ? [group('Folders', state.folders.length ? state.folders.map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x)), drop(x))) : h('button', { type: 'button', class: 'nav-item soft', onclick: () => editFolder(), ...drop(null) }, icon('tag'), h('span', {}, 'New folder')),
         h('button', { type: 'button', class: 'plus nav-item', title: 'New folder', 'aria-label': 'New folder', onclick: () => editFolder(), ...drop(null) }, icon('add'))),
@@ -374,7 +374,7 @@ function openDetails(id) {
       g.coverV ? act('Reset', () => again('setCover', id, null)) : null)),
     h('div', {}, h('h2', {}, g.name), h('button', { type: 'button', class: 'btn main nav-item big-play', onclick: () => { d.close(); start(g); } }, playLabel(g) === 'Install' ? icon('installed') : h('span', { class: 'play-mark' }, icon('play')), playLabel(g)),
       h('p', { class: 'muted' }, [STORES[g.store], g.lastPlayed ? `last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'not played yet', g.playMinutes ? `${hours(g.playMinutes)} played` : ''].filter(Boolean).join(', ')),
-      h('div', { class: 'btns' }, act(g.fav ? 'Remove from favourites' : 'Add to favourites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
+      h('div', { class: 'btns' }, act(g.fav ? 'Remove from favorites' : 'Add to favorites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
       h('form', { onsubmit: save },
         h('label', { class: 'opt' }, 'Name', h('input', { class: 'field', name: 'name', value: g.name })),
         h('label', { class: 'opt' }, 'Genres', h('input', { class: 'field', name: 'genres', value: (g.genres || []).join(', '), placeholder: 'RPG, Adventure', title: 'Separate with commas. The first one is the main genre. Empty the box to look them up again.' })),
@@ -481,7 +481,7 @@ function customizePanel() {
   const note = () => {
     const c = textContrast(ui.theme);
     warn.hidden = c >= 4.5;
-    warn.textContent = 'Text is hard to read against one of these background colours. Move them further apart.';
+    warn.textContent = 'Text is hard to read against one of these background colors. Move them further apart.';
   };
   note();
 
@@ -553,13 +553,13 @@ function customizePanel() {
       choice('material', clear ? 'Panels' : 'Surface'), t.material === 'solid' && (clear || t.shell === 'open' || t.scene === 'none' || t.bgImage) ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], t.material === 'liquid' ? range('glassBend', 'Edge bend', '%') : null, t.material === 'solid' ? null : range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, t.material === 'solid' ? 'Choose Frosted or Liquid glass to see through panels and pop-ups as well.' : 'If scrolling stutters, use Frosted or Solid.')),
-    group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
+    group('Colors', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
     group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? choice('behind', 'Behind the menu') : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
-    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First colour'), color('sceneColors', 'b', 'Second colour'), color('sceneColors', 'c', 'Third colour'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
-    group('Store colours', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
+    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
+    group('Store colors', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
     group('Updates', true, updates()),
     group('Custom CSS', false, h('p', { class: 'muted', style: { margin: 0 } }, 'Style anything the controls above don’t reach. If the app becomes unusable, press Ctrl+Shift+0 to reset the look.'), css),
   ];

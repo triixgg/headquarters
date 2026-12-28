@@ -39,12 +39,12 @@ const FRAME = process.platform === 'win32'
 let paper = { at: 0, light: null };
 const paperFile = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
 /** How Windows lays the wallpaper out, for drawing a blurred copy of it. */
-let paperStyle = { fit: 'fill', colour: '#000000', none: false };
+let paperStyle = { fit: 'fill', color: '#000000', none: false };
 function readPaperStyle(done) {
   const ask = (key, name) => new Promise((r) => execFile('reg', ['query', key, '/v', name], { windowsHide: true }, (e, o) => r(e ? null : (new RegExp(`${name}\\s+REG_\\w+ *(.*)`).exec(o)?.[1] || '').trim())));
   Promise.all([ask('HKCU\\Control Panel\\Desktop', 'WallpaperStyle'), ask('HKCU\\Control Panel\\Desktop', 'WallPaper'), ask('HKCU\\Control Panel\\Colors', 'Background')]).then(([style, file, rgb]) => {
     const c = /^(\d+) (\d+) (\d+)$/.exec(rgb || '');
-    paperStyle = { fit: { 0: 'center', 2: 'stretch', 6: 'fit', 22: 'span' }[style] || 'fill', none: file === '', colour: c ? `#${c.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}` : '#000000' };
+    paperStyle = { fit: { 0: 'center', 2: 'stretch', 6: 'fit', 22: 'span' }[style] || 'fill', none: file === '', color: c ? `#${c.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}` : '#000000' };
     done();
   });
 }
@@ -95,6 +95,8 @@ else {
 function start() {
   db = new JsonStore(path.join(app.getPath('userData'), RENAMED ? 'spindle.json' : 'headquarters.json'),
     { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, genres: {}, folders: [], log: { days: {}, seen: {} } });
+  // Spelled the British way until 0.9.1.
+  for (const k of Object.values(db.data.genres)) k.list = k.list.map((x) => (x === 'Tower defence' ? 'Tower defense' : x));
   Menu.setApplicationMenu(null);
   protocol.handle('cover', serveCover);
 
@@ -222,7 +224,7 @@ function scan() {
 // ---------- launching ----------
 async function run(cmd) {
   if (cmd.url) {
-    if (!URL_SCHEMES.has(new URL(cmd.url).protocol)) throw new Error('This game has a launch link Headquarters does not recognise.');
+    if (!URL_SCHEMES.has(new URL(cmd.url).protocol)) throw new Error('This game has a launch link Headquarters does not recognize.');
     return shell.openExternal(cmd.url);
   }
   if (cmd.aumid) return startProcess('explorer.exe', [`shell:AppsFolder\\${cmd.aumid}`]);
