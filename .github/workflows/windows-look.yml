@@ -3,7 +3,7 @@ name: Windows look
 on:
   push:
     branches: ['claude/**']
-    paths: ['tools/look.js', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
+    paths: ['tools/**', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,14 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
-      - run: npx electron tools/look.js
-        shell: bash
+      - run: |
+          (Get-CimInstance Win32_OperatingSystem).Version
+          $env:TAG='a'; npx electron tools/probe.js
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows\Dwm' /v ForceEffectMode /t REG_DWORD /d 2 /f
+          reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' /v EnableTransparency /t REG_DWORD /d 1 /f
+          Stop-Process -Name dwm -Force; Start-Sleep 6
+          $env:TAG='b'; npx electron tools/probe.js
+        shell: pwsh
         timeout-minutes: 4
       - uses: actions/upload-artifact@v4
         if: always()
