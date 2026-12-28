@@ -1,7 +1,7 @@
 'use strict';
 const api = window.headquarters;
 const $ = (s, el = document) => el.querySelector(s);
-const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {}, days: {} };
+const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {}, days: {}, folders: [] };
 let ui = loadLook(null);
 const undo = [];
 
@@ -34,7 +34,7 @@ async function call(name, ...args) {
   if (r.value?.games) take(r.value);
   return r.value ?? null;
 }
-function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; state.days = s.days || {}; render(); }
+function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; state.days = s.days || {}; state.folders = s.folders || []; render(); }
 let saveTimer;
 function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(flushUi, 300); }
 function flushUi() { clearTimeout(saveTimer); saveTimer = null; api.saveUi(ui); }
@@ -58,22 +58,31 @@ const hours = (m) => (!m ? '' : m < 60 ? `${m} min` : `${Math.round(m / 60).toLo
 
 // ---------- choosing games ----------
 const SOURCES = { all: 'All games', installed: 'Installed', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favourites', hidden: 'Hidden' };
-const tags = () => [...new Set(state.games.flatMap((g) => g.tags || []))].sort((a, b) => a.localeCompare(b));
+const NONE = 'No genre';
+/** Genres in the library, fullest first, with the games that have none at the end. */
+function genres() {
+  const n = new Map();
+  for (const g of state.games) if (!g.hidden) for (const x of g.genres?.length ? g.genres : [NONE]) n.set(x, (n.get(x) || 0) + 1);
+  return [...n].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+const inGenre = (g, x) => (x === NONE ? !g.genres?.length : !!g.genres?.includes(x));
+const pageTitle = (page) => (sourceNames()[page] || (page === 'home' ? 'Home' : page.split(':').slice(1).join(':') || 'Games')).replace(/^(Folder|Genre): /, '');
 function sourceNames() {
   const o = { ...SOURCES };
   for (const s in STORES) o[`store:${s}`] = STORES[s];
-  for (const t of tags()) o[`tag:${t}`] = `Collection: ${t}`;
+  for (const t of state.folders) o[`tag:${t}`] = `Folder: ${t}`;
+  for (const [x] of genres()) o[`genre:${x}`] = `Genre: ${x}`;
   return o;
 }
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-const SORTS = { name: byName, recent: (a, b) => b.lastPlayed - a.lastPlayed || byName(a, b), played: (a, b) => (b.playMinutes || 0) - (a.playMinutes || 0) || byName(a, b), store: (a, b) => a.store.localeCompare(b.store) || byName(a, b) };
+const SORTS = { name: byName, recent: (a, b) => b.lastPlayed - a.lastPlayed || byName(a, b), played: (a, b) => (b.playMinutes || 0) - (a.playMinutes || 0) || byName(a, b), store: (a, b) => a.store.localeCompare(b.store) || byName(a, b), genre: (a, b) => !a.genres?.length - !b.genres?.length || (a.genres?.[0] || '').localeCompare(b.genres?.[0] || '') || byName(a, b) };
 function pickGames(src) {
   if (src === 'hidden') return state.games.filter((g) => g.hidden).sort(byName);
   const v = state.games.filter((g) => !g.hidden);
   const [kind, ...rest] = src.split(':'), arg = rest.join(':');
   if (kind === 'recent') return v.filter((g) => g.lastPlayed).sort(SORTS.recent);
   if (kind === 'mostplayed') return v.filter((g) => g.playMinutes).sort(SORTS.played);
-  const test = { installed: (g) => g.installed, uninstalled: (g) => !g.installed, favorites: (g) => g.fav, store: (g) => g.store === arg, tag: (g) => (g.tags || []).includes(arg) }[kind] || (() => true);
+  const test = { installed: (g) => g.installed, uninstalled: (g) => !g.installed, favorites: (g) => g.fav, store: (g) => g.store === arg, tag: (g) => (g.tags || []).includes(arg), genre: (g) => inGenre(g, arg) }[kind] || (() => true);
   return v.filter(test).sort(SORTS[state.sort]);
 }
 
@@ -85,7 +94,7 @@ function cover(g) {
 }
 function item(cls, g, ...kids) {
   const { p, ...style } = skin(g);
-  return h('button', { class: `${cls}${g.installed ? '' : ' off'} nav-item`, type: 'button', style, 'data-id': g.id, 'data-store': g.store,
+  return h('button', { class: `${cls}${g.installed ? '' : ' off'} nav-item`, type: 'button', style, draggable: true, ondragstart: (e) => { e.dataTransfer.setData('text/game', g.id); e.dataTransfer.effectAllowed = 'copy'; }, 'data-id': g.id, 'data-store': g.store,
     'aria-label': `${g.name}, ${STORES[g.store]}${g.installed ? '' : ', not installed'}`, title: g.name,
     onclick: () => (ui.theme.click === 'play' ? start(g) : openDetails(g.id)), oncontextmenu: (e) => { e.preventDefault(); openDetails(g.id); } }, ...kids);
 }
@@ -205,19 +214,37 @@ function render() { renderNav(); renderMain(); if (state.panel === 'stores' && !
 
 const brand = () => h('div', { class: 'brand' }, h('span', { class: 'tile-logo' }, drawing(LOGO, 'logo')), h('span', { class: 'id', role: 'img', 'aria-label': 'Headquarters' }, drawing(WORD, 'word')),
   h('small', {}, state.scanning ? 'Scanning…' : `${state.games.filter((g) => g.installed && !g.hidden).length} games installed`));
-const pageIcon = (page) => (page.startsWith('store:') ? page.slice(6) : page.startsWith('tag:') ? 'tag' : page);
+const pageIcon = (page) => (page.startsWith('store:') ? page.slice(6) : page.startsWith('tag:') ? 'tag' : page.startsWith('genre:') ? `g-${page.slice(6)}` : page);
+const closed = new Set(JSON.parse(localStorage.getItem('closed') || '[]')); // menu groups folded away
 function renderNav() {
-  const link = (page, label, n) => h('button', { type: 'button', class: 'nav-item', 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, icon(pageIcon(page)), h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
+  const group = (name, links, extra) => {
+    const shut = closed.has(name) && ui.theme.nav !== 'top';
+    return [h('div', { class: 'group' }, h('button', { type: 'button', class: 'fold nav-item', 'aria-expanded': String(!shut), onclick: () => { if (!closed.delete(name)) closed.add(name); localStorage.setItem('closed', JSON.stringify([...closed])); renderNav(); } }, h('span', {}, name), icon('chevron')), extra), shut ? null : links];
+  };
+  // Folders also take games dropped on them.
+  const drop = (name) => ({
+    ondragover: (e) => { if (!e.dataTransfer.types.includes('text/game')) return; e.preventDefault(); e.currentTarget.classList.add('over'); },
+    ondragleave: (e) => e.currentTarget.classList.remove('over'),
+    ondrop: async (e) => {
+      e.preventDefault(); e.currentTarget.classList.remove('over');
+      const g = state.games.find((x) => x.id === e.dataTransfer.getData('text/game')); if (!g) return;
+      if (name === null) return editFolder(null, [g.id]);
+      if (g.tags?.includes(name)) return toast(`${g.name} is already in ${name}.`);
+      if (await call('update', g.id, { tags: [...(g.tags || []), name] })) toast(`Added ${g.name} to ${name}.`);
+    },
+    ...(name === null ? {} : { oncontextmenu: (e) => { e.preventDefault(); editFolder(name); } }),
+  });
+  const link = (page, label, n, more = {}) => h('button', { type: 'button', class: 'nav-item', ...more, 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, icon(pageIcon(page)), h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
   const v = state.games.filter((g) => !g.hidden), n = (f) => v.filter(f).length, t = ui.theme;
   const scroll = $('#nav .links')?.scrollTop || 0;
   $('#nav').replaceChildren(
     brand(),
     h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favourites', n((g) => g.fav)),
       state.games.some((g) => g.hidden) ? link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length) : null,
-      v.length ? h('p', { class: 'group' }, 'Stores') : null,
-      Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))),
-      tags().length ? h('p', { class: 'group' }, 'Collections') : null,
-      tags().map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x))))),
+      v.length ? [group('Folders', state.folders.length ? state.folders.map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x)), drop(x))) : h('button', { type: 'button', class: 'nav-item soft', onclick: () => editFolder(), ...drop(null) }, icon('tag'), h('span', {}, 'New folder')),
+        h('button', { type: 'button', class: 'plus nav-item', title: 'New folder', 'aria-label': 'New folder', onclick: () => editFolder(), ...drop(null) }, icon('add'))),
+      group('Genres', genres().map(([x, count]) => link(`genre:${x}`, x, count))),
+      group('Stores', Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))))] : null),
     h('div', { class: 'tools' },
       state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, icon('rescan'), h('span', {}, 'Restart to update')) : null,
       h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, icon('stores'), h('span', {}, 'Manage stores')),
@@ -232,13 +259,15 @@ function renderMain() {
   const rows = [...main.querySelectorAll('.row')].map((r) => r.scrollLeft);
   const focus = document.activeElement?.dataset?.id, typing = document.activeElement?.id === 'search', caret = typing && $('#search').selectionStart;
   const hiddenNav = t.nav === 'hidden';
-  const q = state.q.trim(), title = q ? 'Search' : (sourceNames()[state.page] || (state.page === 'home' ? 'Home' : 'Games')).replace(/^Collection: /, '');
+  const q = state.q.trim(), title = q ? 'Search' : pageTitle(state.page), folder = !q && state.page.startsWith('tag:') ? state.page.slice(4) : null;
   const tool = (name, label, fn, p = {}) => h('button', { class: 'btn square nav-item', type: 'button', title: label, 'aria-label': label, onclick: fn, ...p }, icon(name));
-  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : h('div', { class: 'here' }, icon(q ? 'search' : pageIcon(state.page)), h('h1', {}, title), state.page === 'home' || q ? null : h('span', { class: 'count' }, String(pickGames(state.page).length))),
-    hiddenNav ? h('button', { class: 'btn nav-item', type: 'button', onclick: () => go(state.page === 'home' ? 'all' : 'home') }, state.page === 'home' ? 'All games' : 'Home') : null,
+  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : h('div', { class: 'here' }, icon(q ? 'search' : pageIcon(state.page)), h('h1', {}, title), state.page === 'home' || q ? null : h('span', { class: 'count' }, String(pickGames(state.page).length)),
+      folder ? tool('edit', 'Edit folder', () => editFolder(folder)) : null),
+    hiddenNav || t.nav === 'top' ? h('select', { class: 'nav-item', 'aria-label': 'Go to', onchange: (e) => { if (e.target.value === '+') { e.target.value = state.page; editFolder(); } else if (e.target.value === '*') editFolder(folder); else go(e.target.value); } },
+      [['home', 'Home'], ...Object.entries(sourceNames()).filter(([k]) => !['uninstalled', 'recent', 'mostplayed'].includes(k)), ['+', 'New folder…'], ...(folder ? [['*', `Edit ${folder}…`]] : [])].map(([k, l]) => h('option', { value: k, selected: k === state.page }, l))) : null,
     h('label', { class: 'find' }, icon('search'), h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } })),
     h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
-      Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
+      Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', genre: 'Genre', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
     tool('rescan', state.scanning ? 'Scanning…' : 'Rescan', rescan, { disabled: state.scanning, 'data-busy': state.scanning }),
     hiddenNav ? [tool('stores', 'Stores', () => openPanel('stores')), tool('gear', 'Customize', () => openPanel('customize'))] : null,
     h('button', { class: 'btn main nav-item', type: 'button', title: 'Add a game', 'aria-label': 'Add a game', onclick: addGame }, icon('add'), 'Add a game'));
@@ -247,7 +276,7 @@ function renderMain() {
   const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list') || 'covers';
   if (state.q.trim()) {
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = state.games.filter((g) => !g.hidden && words.every((w) => `${g.name} ${STORES[g.store]} ${(g.tags || []).join(' ')}`.toLowerCase().includes(w))).sort(SORTS[state.sort]);
+    const hits = state.games.filter((g) => !g.hidden && words.every((w) => `${g.name} ${STORES[g.store]} ${(g.tags || []).join(' ')} ${(g.genres || []).join(' ')}`.toLowerCase().includes(w))).sort(SORTS[state.sort]);
     body = [h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Results'), h('span', { class: 'count' }, String(hits.length))), hits.length ? VIEWS[libView](hits) : h('p', { class: 'empty' }, `Nothing matches “${state.q}”. Check the spelling, or look in Hidden.`))];
   } else if (!state.games.length) {
     body = [h('div', { class: 'empty' }, h('h2', { style: { color: 'var(--text)' } }, state.scanning ? 'Looking for your games' : 'No games found yet'),
@@ -257,7 +286,14 @@ function renderMain() {
     body = t.sections.map((s) => section(s, true)).filter(Boolean);
     if (body.length) body = [h('div', { class: 'home' }, body)];
     else body = [h('div', { class: 'empty' }, 'Your home page has nothing to show. Add or change sections in Customize.', h('div', {}, h('button', { class: 'btn', type: 'button', onclick: () => openPanel('customize') }, 'Customize')))];
-  } else body = [section({ title: (sourceNames()[state.page] || 'Games').replace(/^Collection: /, ''), source: state.page, view: libView, limit: 0 })];
+  } else if (folder && !pickGames(state.page).length) {
+    body = [h('div', { class: 'empty' }, h('h2', { style: { color: 'var(--text)' } }, 'This folder is empty'), h('p', {}, 'Choose games here, or drag them onto the folder in the menu.'), h('button', { class: 'btn', type: 'button', onclick: () => editFolder(folder) }, 'Choose games'))];
+  } else if (state.sort === 'genre' && !state.page.startsWith('genre:') && pickGames(state.page).length) {
+    // Sorted by genre: one block per genre, each game under its main one.
+    const by = new Map();
+    for (const g of pickGames(state.page)) { const x = g.genres?.[0] || NONE; by.set(x, [...(by.get(x) || []), g]); }
+    body = [...by].map(([x, list]) => h('section', { class: `section v-${libView}${libView === 'list' ? ' boxed' : ''}`, 'aria-label': x }, h('header', {}, icon(`g-${x}`), h('h2', {}, x), h('span', { class: 'count' }, String(list.length))), VIEWS[libView](list)));
+  } else body = [section({ title, source: state.page, view: libView, limit: 0 })];
 
   main.replaceChildren(bar, ...body);
   dressAll();
@@ -298,6 +334,28 @@ function pickImage(maxSide) {
 }
 
 // ---------- game details ----------
+/** Makes a folder, or changes the name and games of one. */
+function editFolder(was = null, picked = []) {
+  const d = $('#details'), all = state.games.filter((g) => !g.hidden).sort(byName);
+  const inside = new Set([...picked, ...(was ? all.filter((g) => g.tags?.includes(was)).map((g) => g.id) : [])]);
+  const count = h('span', { class: 'muted' }), tell = () => { count.textContent = `${inside.size} ${inside.size === 1 ? 'game' : 'games'}`; };
+  const list = h('div', { class: 'picks' }, [...all].sort((a, b) => inside.has(b.id) - inside.has(a.id) || byName(a, b)).map((g) => h('label', { 'data-name': g.name.toLowerCase() },
+    h('input', { type: 'checkbox', checked: inside.has(g.id), onchange: (e) => { inside[e.target.checked ? 'add' : 'delete'](g.id); tell(); } }), cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 'muted' }, STORES[g.store]))));
+  const name = h('input', { class: 'field', name: 'name', value: was || '', placeholder: 'Folder name', 'aria-label': 'Folder name', maxLength: 40, required: true });
+  const save = async (e) => {
+    e.preventDefault();
+    const r = await call('saveFolder', { was, name: name.value, ids: [...inside], among: all.map((g) => g.id) }); if (!r) return;
+    if (was && was !== r.folder) { for (const t of [ui.theme, ...ui.saved]) for (const s of t.sections || []) if (s.source === `tag:${was}`) s.source = `tag:${r.folder}`; saveUi(); }
+    d.close(); go(`tag:${r.folder}`);
+  };
+  const remove = async () => { if (await call('removeFolder', was)) { d.close(); if (state.page === `tag:${was}`) go('home'); toast(`Deleted the folder ${was}. Its games are still in your library.`); } };
+  tell();
+  d.replaceChildren(h('form', { class: 'folder', onsubmit: save }, h('h2', {}, was ? 'Edit folder' : 'New folder'), name,
+    h('div', { class: 'opt' }, h('input', { class: 'field', type: 'search', placeholder: 'Find a game', 'aria-label': 'Find a game', onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); }, oninput: (e) => { const q = e.target.value.trim().toLowerCase(); for (const l of list.children) l.hidden = !l.dataset.name.includes(q); } }), count), list,
+    h('div', { class: 'btns' }, h('button', { class: 'btn main' }, was ? 'Save' : 'Create folder'), h('button', { class: 'btn', type: 'button', onclick: () => d.close() }, 'Cancel'), was ? h('button', { class: 'btn del', type: 'button', onclick: remove }, 'Delete folder') : null)));
+  if (!d.open) d.showModal();
+  name.focus();
+}
 function openDetails(id) {
   const g = state.games.find((x) => x.id === id);
   if (!g) return;
@@ -307,7 +365,8 @@ function openDetails(id) {
   const save = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    upd({ name: f.get('name') === g.originalName ? '' : f.get('name'), tags: f.get('tags').split(',') .map((x) => x.trim()).filter(Boolean), ...(f.has('base') ? { baseHours: f.get('base') } : {}) }).then(() => toast('Saved.'));
+    upd({ name: f.get('name') === g.originalName ? '' : f.get('name'), tags: [...f.getAll('tag'), ...f.get('newtag').split(',')].map((x) => x.trim()).filter(Boolean),
+      ...(f.get('genres').trim() === (g.genres || []).join(', ') ? {} : { genres: f.get('genres').split(',') }), ...(f.has('base') ? { baseHours: f.get('base') } : {}) }).then(() => toast('Saved.'));
   };
   d.replaceChildren(h('div', { class: 'det', style: { '--store': `var(--store-${g.store})` } },
     h('div', {}, cover(g), h('div', { class: 'btns', style: { 'margin-top': '.8rem' } },
@@ -319,7 +378,8 @@ function openDetails(id) {
         act(g.fav ? 'Remove from favourites' : 'Add to favourites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
       h('form', { onsubmit: save },
         h('label', { class: 'opt' }, 'Name', h('input', { class: 'field', name: 'name', value: g.name })),
-        h('label', { class: 'opt' }, 'Collections', h('input', { class: 'field', name: 'tags', value: (g.tags || []).join(', '), placeholder: 'Couch co-op, Finished' })),
+        h('label', { class: 'opt' }, 'Genres', h('input', { class: 'field', name: 'genres', value: (g.genres || []).join(', '), placeholder: 'RPG, Adventure', title: 'Separate with commas. The first one is the main genre. Empty the box to look them up again.' })),
+        h('div', { class: 'opt', role: 'group', 'aria-label': 'Folders' }, 'Folders', h('div', { class: 'ticks' }, state.folders.map((x) => h('label', {}, h('input', { type: 'checkbox', name: 'tag', value: x, checked: (g.tags || []).includes(x) }), x)), h('input', { class: 'field', name: 'newtag', placeholder: 'New folder', 'aria-label': 'New folder' }))),
         g.store !== 'steam' && g.timedBy !== 'store' ? h('label', { class: 'opt' }, 'Hours before Headquarters', h('input', { class: 'field', name: 'base', type: 'number', min: '0', step: 'any', value: g.baseMinutes ? String(Math.round(g.baseMinutes / 6) / 10) : '', placeholder: '0' })) : null,
         h('div', { class: 'btns' }, h('button', { class: 'btn' }, 'Save'))),
       h('div', { class: 'stack' },
@@ -482,7 +542,7 @@ function customizePanel() {
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, 'Tint and blur also set how much of the wallpaper shows through behind the menu. Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
-    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? [choice('behind', 'Behind the menu'), t.behind === 'desktop' ? range('deskTint', 'Desktop tint', '%') : null] : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? [choice('behind', 'Behind the menu'), t.behind === 'desktop' ? [range('deskTint', 'Desktop tint', '%'), opt('Keep text readable', h('input', { type: 'checkbox', checked: t.deskAuto, onchange: (e) => edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }) })), h('p', { class: 'muted', style: { margin: 0 } }, 'Keep text readable adds tint when your wallpaper is too light or dark for the menu text. Turn it off and set the tint to 0 for fully clear.')] : null] : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
@@ -551,7 +611,7 @@ addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; reques
   if (s.error) return toast(s.error);
   take(s.value);
   api.onLibrary?.(take);
-  const framed = (f) => { if (f) Object.assign(document.body.dataset, { max: f.max || f.full, full: f.full }); };
+  const framed = (f) => { if (!f) return; Object.assign(document.body.dataset, { max: f.max, full: f.full }); if (JSON.stringify(f.light) !== JSON.stringify(deskLight)) { deskLight = f.light; applyTheme(ui.theme); } };
   api.onFrame?.(framed); api.look?.({ symbol: ui.theme.colors.text }).then((r) => framed(r?.value));
   document.documentElement.classList.toggle('clear', !!api.seeThrough);
   if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen

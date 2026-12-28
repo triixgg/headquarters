@@ -188,6 +188,37 @@ test('new Epic launcher: library with nested app IDs, unfinished installs and tw
   assert.equal(g['epic:OwnedApp'].installed, false); assert.match(g['epic:OwnedApp'].install.url, /apps\/n3%3AI3%3AOwnedApp\?/);
 });
 
+test('folders: make, rename, fill, empty and delete, without touching games', () => {
+  const { allFolders, saveFolder, removeFolder } = require('../src/folders');
+  const d = { folders: [], user: { a: { tags: ['Old one'], fav: true }, gone: { tags: ['Old one'] } } }, among = ['a', 'b'];
+  assert.deepEqual(allFolders(d), ['Old one'], 'collections from before 0.8 show up as folders');
+  assert.equal(saveFolder(d, { was: null, name: '  Co-op,  nights ', ids: [], among }), 'Co-op nights');
+  assert.deepEqual(allFolders(d), ['Co-op nights', 'Old one'], 'empty folders stay');
+  saveFolder(d, { was: 'Old one', name: 'Classics', ids: ['b'], among });
+  assert.deepEqual(d.user, { a: { tags: [], fav: true }, b: { tags: ['Classics'] }, gone: { tags: ['Classics'] } }, 'games not listed keep their folder');
+  assert.throws(() => saveFolder(d, { was: null, name: 'classics', ids: [], among }), /already/);
+  assert.throws(() => saveFolder(d, { was: null, name: ' ', ids: [], among }), /name/);
+  removeFolder(d, 'Classics');
+  assert.deepEqual(allFolders(d), ['Co-op nights']);
+  assert.equal(d.user.a.fav, true);
+});
+
+test('genres: Steam tags, other stores by title, and failures left for next time', async () => {
+  const { findGenres, fromTags, pickTitle } = require('../src/genres');
+  assert.deepEqual(fromTags([{ tagid: 1663, weight: 5 }, { tagid: 19, weight: 9 }, { tagid: 1774, weight: 4 }, { tagid: 42, weight: 99 }]), ['Action', 'Shooter']);
+  assert.equal(pickTitle('The Quest: Game of the Year Edition', [{ type: 'app', id: 1, name: 'The Quest 2' }, { type: 'app', id: 2, name: 'The Quest' }]), 2);
+  assert.equal(pickTitle('The Quest', [{ type: 'app', id: 1, name: 'The Quest 2' }]), null, 'never a sequel');
+  const got = {}, found = (id, g) => { got[id] = g; };
+  const reply = (o) => ({ ok: true, json: async () => o });
+  const fetch = async (u) => (u.includes('storesearch') ? reply({ items: u.includes('hades') ? [{ type: 'app', id: 7, name: 'Hades' }] : [] })
+    : reply({ response: { store_items: [{ appid: 5, tags: [{ tagid: 1664, weight: 1 }] }, { appid: 7, tags: [{ tagid: 1716, weight: 1 }] }] } }));
+  const games = [{ id: 'steam:5', name: 'P' }, { id: 'epic:x', name: 'Hades' }, { id: 'epic:f', name: 'Fortnite' }, { id: 'gog:n', name: 'Nobody Knows' }];
+  await findGenres(games, fetch, found, 0);
+  assert.deepEqual(got, { 'epic:f': ['Shooter', 'Action', 'Survival'], 'gog:n': [], 'steam:5': ['Puzzle'], 'epic:x': ['Roguelike'] });
+  const none = {}; await findGenres(games.slice(0, 2), async () => { throw new Error('offline'); }, (id, g) => { none[id] = g; }, 0);
+  assert.deepEqual(none, {}, 'offline is not remembered as no genre');
+});
+
 test('daily hours: counts play, not corrections or edits', () => {
   const { recordDays, forgetChange, dayOf } = require('../src/days');
   const t0 = new Date(2026, 11, 1, 12).getTime(), h = 36e5, log = { days: {}, seen: {} };

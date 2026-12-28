@@ -44,4 +44,4 @@ function imageType(b) {
   if (b.toString('latin1', 0, 3) === 'GIF') return 'image/gif';
   return null;
 }
-module.exports = { epicImage, findArt, steamArt, imageType };
+module.exports = { plain, epicImage, findArt, steamArt, imageType };

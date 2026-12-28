@@ -41,6 +41,12 @@ The Hours per day chart starts on the day you first run version 0.7, because sto
 
 Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
 
+## Folders and genres
+
+**Folders** are yours: press + next to Folders in the menu, name it and tick the games. You can also drag a game onto a folder, and right-click a folder to rename or delete it. A game can be in several folders.
+
+**Genres** come from the tags Steam's players give each game. Games from other stores are looked up on Steam by title, so that request contains the game's name. Change a game's genres in its details; your version always wins. Sort by **Genre** to see any page split up by genre.
+
 ## Look
 
 Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape. **Home page style** changes what the home page shows: Overview, Stage, Cinema, Mosaic, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
@@ -50,7 +56,7 @@ Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape.
 | Key | Does |
 |---|---|
 | Arrows, Enter / controller D-pad, A | Move, open |
-| Right-click | Game details |
+| Right-click | Game details, or edit a folder |
 | Ctrl+F | Search |
 | Ctrl+, | Customize |
 | Ctrl+Z | Undo a look change |
@@ -62,6 +68,8 @@ Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape.
 - `src/scanners.js`: one function per store. Add a store here.
 - `src/probe.js`: the PowerShell query for the registry and Store apps
 - `src/tracker.js`: times running games
+- `src/genres.js`: looks up genres
+- `src/folders.js`: folders in the menu
 - `src/art.js`: finds covers online
 - `src/main.js`: window, launching, covers, saved data
 - `ui/theme.js`: theme format, built-in themes and home pages, validation

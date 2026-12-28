@@ -14,10 +14,11 @@ if (!window.headquarters) {
     ['steam', 'Quiet Artillery', 1, 330, 90], ['xbox', 'Bramble Knights', 1, 0, 10], ['steam', 'Signal to Nowhere', 0, 0, 0],
     ['ubisoft', 'Harbour of Wolves', 1, 0, 0], ['steam', 'Ropewalker', 1, 75, 33], ['epic', 'Dust Choir', 1, 0, 0],
   ];
+  const kinds = [['Adventure', 'Puzzle'], ['Strategy', 'Management'], ['Racing', 'Action'], ['Adventure', 'RPG'], ['Horror', 'Adventure'], ['Shooter', 'Action'], ['Action', 'Platformer'], ['Strategy', 'RPG'], ['Racing', 'Sports'], ['RPG', 'MMO'], ['Puzzle', 'Casual'], ['Racing']];
   const day = 864e5, now = Date.now();
   const games = list.map(([store, name, inst, mins, ago], i) => ({
     id: `${store}:${i}`, store, name, originalName: name, installed: !!inst, canInstall: true, path: 'C:\\Games',
-    playMinutes: mins || undefined, lastPlayed: ago ? now - ago * day : 0, cover: null, tags: [2, 14, 17].includes(i) ? ['Couch co-op'] : [], fav: [0, 3, 14, 20].includes(i),
+    playMinutes: mins || undefined, lastPlayed: ago ? now - ago * day : 0, cover: null, genres: i === 23 ? [] : kinds[i % 12], tags: [2, 14, 17].includes(i) ? ['Couch co-op'] : [], fav: [0, 3, 14, 20].includes(i),
   }));
   const stores = Object.fromEntries(['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet'].map((s) => {
     const g = games.filter((x) => x.store === s);
@@ -25,8 +26,8 @@ if (!window.headquarters) {
   }));
   const days = {};
   for (let i = 0; i < 56; i++) { const d = new Date(now - i * day), p = (n) => String(n).padStart(2, '0'); days[`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`] = Math.max(0, Math.round((i < 28 ? 95 : 70) + 70 * Math.sin(i * 0.9) + 45 * Math.sin(i * 2.3 + 1) - (i % 9 === 4 ? 200 : 0))); }
-  let key = false;
-  const snap = () => ({ games: structuredClone(games), stores, days, scannedAt: now, hasSteamKey: key, app: { version: 'preview', state: 'folder' } });
+  let key = false, folders = ['Couch co-op', 'Finished'];
+  const snap = () => ({ games: structuredClone(games), stores, days, folders: [...new Set([...folders, ...games.flatMap((g) => g.tags)])].sort(), scannedAt: now, hasSteamKey: key, app: { version: 'preview', state: 'folder' } });
   const get = (id) => games.find((g) => g.id === id);
   const ok = (fn) => async (...a) => { try { return { value: await fn(...a) }; } catch (e) { return { error: e.message }; } };
   const demo = () => { throw new Error('This is the browser preview. It works in the installed app.'); };
@@ -35,6 +36,12 @@ if (!window.headquarters) {
     load: ok(() => ({ ...snap(), ui: null })), scan: ok(snap), saveUi: ok(() => {}),
     play: ok((id) => { get(id).lastPlayed = Date.now(); return snap(); }), install: ok(() => {}),
     update: ok((id, p) => { const g = get(id); Object.assign(g, p); if ('baseHours' in p) g.playMinutes = g.baseMinutes = p.baseHours * 60; if ('name' in p) g.name = p.name || g.originalName; return snap(); }),
+    saveFolder: ok(({ was, name, ids, among }) => {
+      folders = [...new Set([...folders.filter((f) => f !== was), name])];
+      for (const g of games) { g.tags = g.tags.map((t) => (t === was ? name : t)); if (among.includes(g.id)) g.tags = [...g.tags.filter((t) => t !== name), ...(ids.includes(g.id) ? [name] : [])]; }
+      return { ...snap(), folder: name };
+    }),
+    removeFolder: ok((name) => { folders = folders.filter((f) => f !== name); for (const g of games) g.tags = g.tags.filter((t) => t !== name); return snap(); }),
     setCover: ok((id, d) => { get(id).cover = d; return snap(); }),
     setSteamKey: ok((k) => { key = !!k; return snap(); }),
     setExe: ok(demo), addManual: ok(demo), removeManual: ok(demo), openFolder: ok(demo), openKeyPage: ok(demo), checkUpdates: ok(demo), installUpdate: ok(demo),

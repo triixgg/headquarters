@@ -32,6 +32,28 @@ svg.icon.solid{fill:currentColor;stroke:none}
 .brand small{align-self:start;color:var(--muted);font-size:.87rem;white-space:nowrap}
 #nav .brand{padding:.1rem .3rem 1.3rem}
 .group{flex:none;margin:1.3rem 0 .35rem;padding-inline:.85rem;color:var(--muted);font-size:.87rem;font-weight:600}
+#nav .group{display:flex;align-items:center;gap:.2rem;padding:0}
+#nav .group button{padding:.25rem .85rem;gap:.4rem;color:var(--muted);font-size:inherit;font-weight:inherit}
+#nav .group .fold{flex:1}#nav .group .fold>span{flex:none}
+#nav .group .icon{width:.95rem;height:.95rem;transition:rotate .15s}
+#nav .group [aria-expanded=false] .icon{rotate:-90deg}
+#nav .group .plus{padding:.3rem .5rem;color:var(--text)}#nav .group .plus .icon{width:1.1rem;height:1.1rem}
+#nav button.over{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 25%,transparent)}
+.here .btn.square{padding:.3rem .45rem;min-height:0}
+section>header .icon{align-self:center}
+.folder{display:grid;gap:1rem;padding:1.6rem;grid-template-rows:auto auto auto minmax(0,1fr) auto;max-height:min(90vh,44rem)}
+.folder h2{font-size:1.6rem}
+.folder .field{width:100%;background:color-mix(in srgb,var(--bg) 55%,var(--surface))}
+.folder .opt .muted{white-space:nowrap}
+.picks{overflow-y:auto;border-block:1px solid var(--line);min-height:8rem}
+.picks label{display:grid;grid-template-columns:auto 2.2rem minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.4rem .5rem;cursor:pointer}
+.picks label:hover{background:color-mix(in srgb,var(--text) 7%,transparent)}
+.picks .cover{width:2.2rem;aspect-ratio:1;border-radius:6px}.picks .art b{display:none}.picks .name{margin:0}
+.picks input,.ticks input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+.folder .del{margin-left:auto}
+.ticks{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;align-items:center}
+.ticks label{display:flex;align-items:center;gap:.45rem}
+.ticks .field{width:9rem}
 #nav button{display:flex;align-items:center;gap:.85rem;padding:.55rem .85rem;border-radius:min(var(--radius),10px);color:var(--text);white-space:nowrap}
 #nav button:hover{background:color-mix(in srgb,var(--text) 11%,transparent)}
 #nav button[aria-current]{background:var(--accent);color:var(--on-accent)}

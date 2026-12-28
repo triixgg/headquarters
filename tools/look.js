@@ -20,11 +20,23 @@ const shot = (n) => {
 const drag = (x, y, x2, y2) => ps(`At ${x} ${y}; Down; At ${(x + x2) >> 1} ${(y + y2) >> 1}; At ${x2} ${y2}; Up`);
 const click = (x, y, n = 1) => ps(`At ${x} ${y}; ${'[N.U]::mouse_event(2,0,0,0,0);[N.U]::mouse_event(4,0,0,0,0);Start-Sleep -m 60;'.repeat(n)}`);
 const data = path.resolve('look-data'); fs.mkdirSync(data, { recursive: true });
-fs.writeFileSync(path.join(data, 'spindle.json'), JSON.stringify({ bounds: { x: 40, y: 30, width: 900, height: 640 }, user: {}, manual: ['Lanternfall', 'Night Ferry', 'Kiln & Quarry', 'Meridian Drift', 'Glasshouse Zero', 'Apex Paddock'].map((name, i) => ({ id: `manual:${i}`, store: 'manual', name, installed: true, launch: { exe: 'x' } })) }));
+fs.writeFileSync(path.join(data, 'headquarters.json'), JSON.stringify({ bounds: { x: 40, y: 30, width: 900, height: 640 }, user: {}, manual: ['Lanternfall', 'Night Ferry', 'Kiln & Quarry', 'Meridian Drift', 'Glasshouse Zero', 'Apex Paddock'].map((name, i) => ({ id: `manual:${i}`, store: 'manual', name, installed: true, launch: { exe: 'x' } })) }));
 app.setPath('userData', data);
+// The real Steam, asked the way the app asks.
+const genres = async () => {
+  const { TAGS, findGenres } = require('../src/genres'), t = Date.now();
+  try {
+    const list = await (await fetch('https://store.steampowered.com/tagdata/populartags/english')).json(), name = new Map(list.map((x) => [x.tagid, x.name]));
+    say('tags', Object.entries(TAGS).map(([id, g]) => `${id} ${name.get(Number(id)) || 'MISSING'}=${g}`).join('; '));
+  } catch (e) { say('tag list failed', e.message); }
+  const games = [['steam:620', 'Portal 2'], ['steam:730', 'Counter-Strike 2'], ['steam:413150', 'Stardew Valley'], ['steam:1245620', 'ELDEN RING'], ['steam:646570', 'Slay the Spire'],
+    ['epic:a', 'Hades'], ['epic:b', 'Fortnite'], ['gog:c', 'The Witcher 3: Wild Hunt - Game of the Year Edition'], ['xbox:d', 'Forza Horizon 5'], ['ea:e', 'Dead Space'], ['ubisoft:f', 'Anno 1800'], ['epic:g', 'Rocket League'], ['manual:h', 'Zzqx Not A Game']];
+  await findGenres(games.map(([id, name]) => ({ id, name })), fetch, (id, g) => say('genres', games.find((x) => x[0] === id)[1], '->', g.join(', ') || '(none)'));
+  say('genre lookup took', Date.now() - t, 'ms');
+};
 process.on('unhandledRejection', (e) => { console.error(e); app.exit(1); });
 app.whenReady().then(async () => {
-  await wait(2500);
+  await Promise.all([wait(2500), genres()]);
   const win = BrowserWindow.getAllWindows()[0], js = (s) => win.webContents.executeJavaScript(s), box = () => JSON.stringify(win.getBounds());
   win.webContents.on('console-message', (e) => say('console', e.level, e.message));
   const paint = async (n, css) => {
@@ -47,10 +59,17 @@ app.whenReady().then(async () => {
   const m = win.getBounds(); click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', !win.isMaximized(), box());
   ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,0,0);[N.U]::keybd_event(0x25,0,2,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box());
   ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);
+  await js(`go('all')`); await wait(300); say('new folder', await js(`call('saveFolder',{was:null,name:'Weekend',ids:[],among:[]}).then(()=>state.folders.join())`)); await wait(300);
+  const at = (s) => js(`(()=>{const r=document.querySelector(${JSON.stringify(s)}).getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+Math.min(r.height/2,60))]})()`);
+  { const w = win.getContentBounds(), f = await at('.card[data-id="manual:3"]'), t = await at('#nav .links .nav-item[class="nav-item"]:nth-of-type(5)').catch(() => null) || [120, 300];
+    const to = await js(`(()=>{const r=[...document.querySelectorAll('#nav .nav-item')].find((b)=>b.textContent.startsWith('Weekend')).getBoundingClientRect();return [Math.round(r.x+60),Math.round(r.y+r.height/2)]})()`);
+    ps(`At ${w.x + f[0]} ${w.y + f[1]}; Down; At ${w.x + f[0] - 20} ${w.y + f[1]}; At ${w.x + to[0] + 20} ${w.y + to[1]}; At ${w.x + to[0]} ${w.y + to[1]}; Start-Sleep -m 300; Up`); await wait(700);
+    say('dragged onto folder', await js(`JSON.stringify(state.games.filter((g)=>g.tags?.length).map((g)=>[g.name,g.tags]))`)); }
+  say('genres in app', await js(`JSON.stringify(genres())`));
   win.setFullScreen(true); await wait(900); say('fullscreen strip', await js(`getComputedStyle(document.querySelector('#strip')).height`)); win.setFullScreen(false); await wait(700);
-  await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); shot('3-customize'); await js(`openPanel('customize')`);
-  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); shot('4-white-wallpaper');
-  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); shot('5-black-wallpaper');
+  await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
+  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(500); shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(500); shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await theme('Maximum contrast'); shot('6-open');
   b = win.getBounds(); click(b.x + b.width - 20, b.y + 14); await wait(800); say('close button', win.isDestroyed());
   app.exit(0);

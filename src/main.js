@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell, Tray } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, net, protocol, screen, safeStorage, shell, Tray } = require('electron');
 const { spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
@@ -11,6 +11,8 @@ const { JsonStore } = require('./store');
 const { Tracker } = require('./tracker');
 const { findArt, imageType } = require('./art');
 const { startUpdates } = require('./updates');
+const { findGenres } = require('./genres');
+const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
 const { recordDays, forgetChange } = require('./days');
 
 const UI = path.join(__dirname, '..', 'ui', 'index.html');
@@ -33,7 +35,26 @@ const STRIP = 34;
 const FRAME = process.platform === 'win32'
   ? { transparent: true, backgroundColor: '#00000000', titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: STRIP } }
   : { backgroundColor: '#0c0d0f' };
-const frame = () => ({ max: win.isMaximized(), full: win.isFullScreen() });
+let paper = { at: 0, light: null };
+/** How dark and how light the desktop wallpaper is (0 to 1), so the menu text can be kept readable on it. */
+function wallpaper() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const f = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'), at = fs.statSync(f).mtimeMs;
+    if (at !== paper.at) {
+      const px = nativeImage.createFromBuffer(fs.readFileSync(f)).resize({ width: 48, height: 27 }).toBitmap(), all = [];
+      for (let i = 0; i < px.length; i += 4) all.push((px[i + 2] * 0.3 + px[i + 1] * 0.59 + px[i] * 0.11) / 255);
+      all.sort((a, b) => a - b);
+      paper = { at, light: all.length ? [all[Math.floor(all.length * 0.15)], all[Math.floor(all.length * 0.85)]] : null };
+    }
+  } catch { paper = { at: 0, light: null }; }
+  return paper.light;
+}
+const frame = () => {
+  const b = win.getBounds(), s = screen.getDisplayMatching(b), same = (a) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  const full = win.isFullScreen() || same(s.bounds);
+  return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper() };
+};
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
 const covers = () => path.join(app.getPath('userData'), 'covers');
@@ -49,7 +70,7 @@ else {
 
 function start() {
   db = new JsonStore(path.join(app.getPath('userData'), RENAMED ? 'spindle.json' : 'headquarters.json'),
-    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, log: { days: {}, seen: {} } });
+    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, genres: {}, folders: [], log: { days: {}, seen: {} } });
   Menu.setApplicationMenu(null);
   protocol.handle('cover', serveCover);
 
@@ -59,7 +80,10 @@ function start() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
-  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(e, () => win.webContents.send('frame', frame()));
+  // Windows reports some of these late or not at all for see-through windows, so check again once things settle.
+  let was = '', later;
+  const tell = () => { if (win.isDestroyed()) return; const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
+  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
   win.on('close', (e) => {
     if (!win.isFullScreen() && !win.isMaximized()) { db.data.bounds = win.getBounds(); db.save(); }
     // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
@@ -121,13 +145,14 @@ function snapshot() {
       const { trackedMs = 0, baseMinutes = 0, ...u } = db.data.user[g.id] || {};
       const storeMinutes = g.playMinutes;
       return { ...g, ...u, name: u.name || g.name, originalName: g.name, canInstall: !!install,
+        genres: u.genres || db.data.genres[g.id]?.list || [], ownGenres: !!u.genres,
         lastPlayed: Math.max(g.lastPlayed || 0, u.lastPlayed || 0),
         // The store's own total wins unless Headquarters has counted more.
         playMinutes: Math.max(storeMinutes || 0, baseMinutes + Math.round(trackedMs / 60_000)) || undefined, baseMinutes,
         timedBy: storeMinutes ? 'store' : 'headquarters', playing: !!tracker?.active.has(g.id),
         cover: cover || u.coverV || db.data.art[g.id]?.url ? `cover://g/${encodeURIComponent(g.id)}?v=${u.coverV || db.data.art[g.id]?.at || 0}` : null };
     }),
-    stores: db.data.stores, days: db.data.log.days, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
+    stores: db.data.stores, folders: allFolders(db.data), days: db.data.log.days, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
     app: { version: app.getVersion(), state: updates?.status.state, next: updates?.status.version },
   };
 }
@@ -154,6 +179,7 @@ function scan() {
     db.save();
     watchGames().catch(() => {});
     fillCovers().catch(() => {});
+    fillGenres().catch(() => {});
     return snapshot();
   })().finally(() => { scanning = null; }));
 }
@@ -237,6 +263,20 @@ async function fillCovers() {
   if (found) push();
 }
 
+/** Look up genres for games that have none yet. Unknown titles are tried again after a month. */
+let sorting = false;
+async function fillGenres() {
+  if (sorting) return;
+  sorting = true;
+  try {
+    const month = 30 * 864e5, know = db.data.genres;
+    const need = allGames().filter((g) => { const k = know[g.id]; return !k || (!k.list.length && Date.now() - k.at > month); }).map((g) => ({ id: g.id, name: db.data.user[g.id]?.name || g.name }));
+    if (!need.length) return;
+    await findGenres(need, (u, o) => net.fetch(u, o), (id, list) => { know[id] = { list, at: Date.now() }; });
+    db.save(); push();
+  } finally { sorting = false; }
+}
+
 // ---------- calls from the UI ----------
 // Errors come back as { error } so the UI can show the plain message.
 /** Matches the window buttons to the theme. Returns whether the window fills the screen. */
@@ -275,10 +315,14 @@ handle('update', (id, p) => {
   if ('name' in p) u.name = String(p.name).trim().slice(0, 200) || undefined;
   if ('baseHours' in p) u.baseMinutes = Math.round(Math.min(Math.max(Number(p.baseHours) || 0, 0), 100_000) * 60);
   if ('baseHours' in p) forgetChange(db.data.log, snapshot().games.find((g) => g.id === id));
-  if (Array.isArray(p.tags)) u.tags = [...new Set(p.tags.map((t) => String(t).trim().slice(0, 40)).filter(Boolean))];
+  if (Array.isArray(p.tags)) u.tags = [...new Set(p.tags.map(clean).filter(Boolean))];
+  // An empty box goes back to the genres that were looked up.
+  if (Array.isArray(p.genres)) { const own = [...new Set(p.genres.map(clean).filter(Boolean))].slice(0, 8); if (own.length) u.genres = own; else delete u.genres; }
   db.save();
   return snapshot();
 });
+handle('saveFolder', (p) => { const folder = saveFolder(db.data, { was: p.was, name: p.name, ids: p.ids, among: allGames().map((g) => g.id).filter((id) => p.among.includes(id)) }); db.save(); return { ...snapshot(), folder }; });
+handle('removeFolder', (name) => { removeFolder(db.data, name); db.save(); return snapshot(); });
 handle('setCover', (id, dataUrl) => {
   const u = meta(id);
   if (dataUrl === null) { delete u.coverV; fs.rmSync(customCover(id), { force: true }); }
