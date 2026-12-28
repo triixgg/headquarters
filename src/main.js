@@ -67,7 +67,6 @@ const frame = () => {
   const full = win.isFullScreen() || same(s.bounds);
   return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper(), effects };
 };
-};
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
 const covers = () => path.join(app.getPath('userData'), 'covers');
