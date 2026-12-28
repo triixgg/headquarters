@@ -11,6 +11,7 @@ const { JsonStore } = require('./store');
 const { Tracker } = require('./tracker');
 const { findArt, imageType } = require('./art');
 const { startUpdates } = require('./updates');
+const { recordDays, forgetChange } = require('./days');
 
 const UI = path.join(__dirname, '..', 'ui', 'index.html');
 const URL_SCHEMES = new Set(['steam:', 'com.epicgames.launcher:', 'uplay:', 'origin2:']);
@@ -40,7 +41,7 @@ else {
 
 function start() {
   db = new JsonStore(path.join(app.getPath('userData'), RENAMED ? 'spindle.json' : 'headquarters.json'),
-    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {} });
+    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, log: { days: {}, seen: {} } });
   Menu.setApplicationMenu(null);
   protocol.handle('cover', serveCover);
 
@@ -67,7 +68,7 @@ function start() {
   updates = startUpdates({ packaged: app.isPackaged, onChange: () => push() });
 
   tracker = new Tracker({
-    onTime: (id, ms) => { const u = (db.data.user[id] ??= {}); u.trackedMs = (u.trackedMs || 0) + ms; u.lastPlayed = Date.now(); db.save(); },
+    onTime: (id, ms) => { const u = (db.data.user[id] ??= {}); u.trackedMs = (u.trackedMs || 0) + ms; u.lastPlayed = Date.now(); recordDays(db.data.log, snapshot().games); db.save(); },
     onChange: () => push(),
   });
   watchGames().then(() => tracker.start(() => { if (tray && !busy()) { quitting = true; app.quit(); } }));
@@ -117,7 +118,7 @@ function snapshot() {
         timedBy: storeMinutes ? 'store' : 'headquarters', playing: !!tracker?.active.has(g.id),
         cover: cover || u.coverV || db.data.art[g.id]?.url ? `cover://g/${encodeURIComponent(g.id)}?v=${u.coverV || db.data.art[g.id]?.at || 0}` : null };
     }),
-    stores: db.data.stores, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
+    stores: db.data.stores, days: db.data.log.days, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
     app: { version: app.getVersion(), state: updates?.status.state, next: updates?.status.version },
   };
 }
@@ -140,6 +141,7 @@ function scan() {
     db.data.games = [...games, ...db.data.games.filter((g) => failed.has(g.store))];
     db.data.stores = stores;
     db.data.scannedAt = Date.now();
+    recordDays(db.data.log, snapshot().games);
     db.save();
     watchGames().catch(() => {});
     fillCovers().catch(() => {});
@@ -256,6 +258,7 @@ handle('update', (id, p) => {
   if ('hidden' in p) u.hidden = !!p.hidden;
   if ('name' in p) u.name = String(p.name).trim().slice(0, 200) || undefined;
   if ('baseHours' in p) u.baseMinutes = Math.round(Math.min(Math.max(Number(p.baseHours) || 0, 0), 100_000) * 60);
+  if ('baseHours' in p) forgetChange(db.data.log, snapshot().games.find((g) => g.id === id));
   if (Array.isArray(p.tags)) u.tags = [...new Set(p.tags.map((t) => String(t).trim().slice(0, 40)).filter(Boolean))];
   db.save();
   return snapshot();

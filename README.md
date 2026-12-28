@@ -35,13 +35,15 @@ The store apps still need to be installed, because they check that you own the g
 - Epic: from the new Epic launcher's local records when it has them.
 - Everything else, or when Epic has none: Headquarters times the game while Headquarters is running. If you close the window during a game, it stays in the tray until the game ends. Add earlier hours in the game's details.
 
+The Hours per day chart starts on the day you first run version 0.7, because stores only share running totals.
+
 ## Covers
 
 Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
 
 ## Look
 
-Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape. **Home page style** changes what the home page shows: Stage, Cinema, Mosaic, Dashboard, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
+Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape. **Home page style** changes what the home page shows: Overview, Stage, Cinema, Mosaic, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
 
 ## Keys
 
@@ -63,8 +65,10 @@ Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape.
 - `src/art.js`: finds covers online
 - `src/main.js`: window, launching, covers, saved data
 - `ui/theme.js`: theme format, built-in themes and home pages, validation
+- `src/days.js`: works out hours per day from the running totals
+- `ui/icons.js`: menu icons and store marks
 - `ui/logo.js`: the logo and the word next to it. `ui/icon.ico` is the app icon.
 - `ui/glass.js`: painted backgrounds and the liquid glass lens
 - `ui/app.js`, `ui/style.css`: the interface
 
-`npm test` runs the tests. The bundled fonts, Montserrat and Archivo, are under the SIL Open Font License (`ui/fonts/LICENSE.txt`). Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.
+`npm test` runs the tests. The bundled fonts, Montserrat and Archivo, are under the SIL Open Font License (`ui/fonts/LICENSE.txt`). Icons are from Lucide (`ui/icons-LICENSE.txt`) and Simple Icons (CC0); store marks belong to their owners. Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.

@@ -98,6 +98,9 @@ test('looks saved before 0.6 carry over', () => {
   assert.equal(edited.theme.name, BASE.name); assert.deepEqual(edited.saved.map((t) => t.name), ['Mine', 'Mine (my changes)']); assert.equal(edited.saved[1].colors.bg, '#202020');
   assert.deepEqual(loadLook(JSON.parse(JSON.stringify(edited))), edited, 'only happens once');
   assert.equal(loadLook(null).theme.name, BASE.name);
+  const older = { ...mine }; delete older.shell;
+  assert.equal(loadLook({ v: 2, theme: older, saved: [older] }).theme.shell, 'open', 'themes saved edge to edge stay that way');
+  assert.equal(normalizeTheme(PRESETS[1]).shell, 'window');
 });
 
 test('main process: scan, edit, launch and add a game (Electron stubbed)', async () => {
@@ -180,6 +183,19 @@ test('new Epic launcher: library with nested app IDs, unfinished installs and tw
   assert.equal(g['epic:Done'].installed, true); assert.equal(g['epic:Done'].playMinutes, 120, 'a second account without hours changes nothing'); assert.equal(g['epic:Done'].cover.urls[0], 'https://x/Done.jpg');
   assert.equal(g['epic:Half'].installed, false, 'still downloading');
   assert.equal(g['epic:OwnedApp'].installed, false); assert.match(g['epic:OwnedApp'].install.url, /apps\/n3%3AI3%3AOwnedApp\?/);
+});
+
+test('daily hours: counts play, not corrections or edits', () => {
+  const { recordDays, forgetChange, dayOf } = require('../src/days');
+  const t0 = new Date(2026, 11, 1, 12).getTime(), h = 36e5, log = { days: {}, seen: {} };
+  recordDays(log, [{ id: 'a', playMinutes: 5000 }], t0); assert.deepEqual(log.days, {}, 'earlier hours have no day');
+  recordDays(log, [{ id: 'a', playMinutes: 5060 }], t0 + 2 * h); recordDays(log, [{ id: 'a', playMinutes: 5060 }], t0 + 30 * h);
+  assert.deepEqual(log.days, { '2026-12-01': 60 });
+  recordDays(log, [{ id: 'a', playMinutes: 5180, lastPlayed: t0 + 26 * h }], t0 + 72 * h);
+  assert.equal(log.days['2026-12-02'], 120, 'goes to the day it was last played');
+  recordDays(log, [{ id: 'a', playMinutes: 9000 }], t0 + 73 * h); assert.equal(log.days['2026-12-04'], undefined, 'a jump longer than the time that passed is a correction');
+  forgetChange(log, { id: 'a', playMinutes: 9030 }, t0 + 74 * h); recordDays(log, [{ id: 'a', playMinutes: 9030 }], t0 + 75 * h);
+  assert.equal(Object.keys(log.days).length, 2); assert.equal(dayOf(t0), '2026-12-01');
 });
 
 test('tracker times the right game', async () => {

@@ -1,7 +1,7 @@
 'use strict';
 const api = window.headquarters;
 const $ = (s, el = document) => el.querySelector(s);
-const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {} };
+const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {}, days: {} };
 let ui = loadLook(null);
 const undo = [];
 
@@ -34,7 +34,7 @@ async function call(name, ...args) {
   if (r.value?.games) take(r.value);
   return r.value ?? null;
 }
-function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; render(); }
+function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; state.days = s.days || {}; render(); }
 let saveTimer;
 function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(flushUi, 300); }
 function flushUi() { clearTimeout(saveTimer); saveTimer = null; api.saveUi(ui); }
@@ -97,21 +97,55 @@ const VIEWS = {
     const most = Math.max(...list.map((g) => g.playMinutes || 0), 1);
     return h('div', { class: 'chart' }, list.map((g) => item('meter', g, cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 'hrs' }, hours(g.playMinutes) || 'No hours yet'), h('span', { class: 'track' }, h('i', { style: { width: `${(g.playMinutes || 0) / most * 100}%` } })))));
   },
-  stats,
-  list: (list) => h('div', { class: 'list' }, list.map((g) => item('line', g, cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 's' }, STORES[g.store]), h('span', { class: 'muted' }, ago(g.lastPlayed)), h('span', { class: 'muted' }, g.playing ? 'Playing now' : g.installed ? hours(g.playMinutes) : 'Not installed')))),
+  stats, days: daysChart, stores: storeBars,
+  list: (list) => h('div', { class: 'list' }, list.map((g) => item('line', g, cover(g), h('span', { class: 'who' }, h('span', { class: 'name' }, g.name), h('span', { class: 's' }, icon(g.store), STORES[g.store])), h('span', { class: 'when muted' }, ago(g.lastPlayed)), h('span', { class: 'num' }, g.playing ? 'Playing now' : g.installed ? hours(g.playMinutes) : 'Not installed')))),
 };
 const timeNote = (g) => (g.playing ? 'Playing now' : state.sort === 'played' ? hours(g.playMinutes) || 'No hours yet' : null);
 const card = (g) => item('card', g, cover(g), h('span', { class: 'name' }, g.name), timeNote(g) && h('span', { class: 'muted time' }, timeNote(g)), h('span', { class: 'mark' }, STORES[g.store]));
 const playLabel = (g) => (g.installed ? 'Play' : g.canInstall ? 'Install' : 'Play');
 
-/** Totals for a group of games, and how they split between stores. */
+/** Totals for a group of games. */
 function stats(list) {
-  const mins = list.reduce((n, g) => n + (g.playMinutes || 0), 0), month = Date.now() - 30 * 864e5;
-  const box = (n, label) => h('div', { class: 'stat' }, h('b', {}, n.toLocaleString()), h('span', { class: 'muted' }, label));
-  const split = Object.keys(STORES).map((s) => [s, list.filter((g) => g.store === s).length]).filter(([, n]) => n);
-  return h('div', { class: 'stats' }, box(list.length, 'games'), box(list.filter((g) => g.installed).length, 'installed'), box(Math.round(mins / 60), 'hours played'), box(list.filter((g) => g.lastPlayed > month).length, 'played in the last 30 days'),
-    h('div', { class: 'split' }, h('div', { class: 'segs', 'aria-hidden': 'true' }, split.map(([s, n]) => h('i', { style: { 'flex-grow': String(n), background: `var(--store-${s})` } }))),
-      h('div', { class: 'keys' }, split.map(([s, n]) => h('span', { style: { '--store': `var(--store-${s})` } }, `${STORES[s]} ${n}`)))));
+  const month = Date.now() - 28 * 864e5, mins = list.reduce((n, g) => n + (g.playMinutes || 0), 0), week = lastDays(7).reduce((n, d) => n + d.min, 0);
+  const box = (pic, label, n, note) => h('div', { class: 'stat' }, h('span', { class: 'muted' }, icon(pic), label), h('b', {}, n.toLocaleString()), note && h('em', {}, note));
+  return h('div', { class: 'stats' },
+    box('all', 'Games', list.length, `${list.filter((g) => g.installed).length} installed`),
+    box('clock', 'Hours played', Math.round(mins / 60), week ? `+${hours(week)} this week` : null),
+    box('calendar', 'Played lately', list.filter((g) => g.lastPlayed > month).length, 'last 28 days'),
+    box('favorites', 'Favourites', list.filter((g) => g.fav).length));
+}
+/** The last n days, oldest first; `back` skips that many days before today. */
+function lastDays(n, back = 0) {
+  const out = [], p = (x) => String(x).padStart(2, '0');
+  for (let i = n - 1 + back; i >= back; i--) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); out.push({ d, min: state.days[`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`] || 0 }); }
+  return out;
+}
+/** Hours per day over four weeks, with the four weeks before as a dotted line once there are any. */
+function daysChart() {
+  const now = lastDays(28), before = lastDays(28, 28), some = now.some((d) => d.min), old = before.some((d) => d.min);
+  const most = Math.max(...now.map((d) => d.min), ...before.map((d) => d.min)) / 60;
+  const step = [0.5, 1, 2, 3, 4, 6, 8].find((x) => x * 3 >= most) || 8, top = step * 3, X = (i) => i / 27 * 1000, Y = (min) => 200 - min / 60 / top * 200;
+  // Curve through every point without dipping below zero between them.
+  const line = (list) => list.map((d, i) => { if (!i) return `M0 ${Y(d.min).toFixed(1)}`; const m = (X(i - 1) + X(i)) / 2; return `C${m.toFixed(1)} ${Y(list[i - 1].min).toFixed(1)} ${m.toFixed(1)} ${Y(d.min).toFixed(1)} ${X(i).toFixed(1)} ${Y(d.min).toFixed(1)}`; }).join('');
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), day = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  svg.setAttribute('viewBox', '0 0 1000 200'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+  const draw = (cls, d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', cls); p.setAttribute('d', d); svg.append(p); };
+  draw('fill', `${line(now)}V200H0Z`); if (old) draw('old', line(before)); draw('now', line(now));
+  const dot = h('i', { class: 'dot' }), say = h('span', { class: 'say' }), total = now.reduce((n, d) => n + d.min, 0);
+  const point = (i) => { dot.style.left = `${i / 27 * 100}%`; dot.style.top = `${Y(now[i].min) / 2}%`; };
+  const rest = () => { point(27); say.textContent = some ? `${hours(total)} in 28 days` : ''; };
+  const plot = h('div', { class: 'plot', onpointermove: (e) => { const r = plot.getBoundingClientRect(), i = clamp(Math.round((e.clientX - r.left) / r.width * 27), [0, 27]); point(i); say.textContent = `${day(now[i].d)}: ${hours(now[i].min) || 'nothing played'}`; }, onpointerleave: rest }, svg, dot);
+  rest();
+  return h('div', { class: 'days', role: 'img', 'aria-label': some ? `${hours(total)} played in the last 28 days` : 'No hours recorded yet' },
+    h('div', { class: 'legend muted' }, say, h('span', { class: 'k' }, 'Last 28 days'), old ? h('span', { class: 'k dotted' }, 'The 28 before') : null),
+    h('div', { class: 'ys muted' }, [3, 2, 1, 0].map((n) => h('span', {}, `${n * step} h`))), plot,
+    h('div', { class: 'xs muted' }, [0, 9, 18, 27].map((i) => h('span', {}, i === 27 ? 'Today' : day(now[i].d)))),
+    some ? null : h('p', { class: 'note' }, 'Headquarters has started keeping track. Days fill in as you play.'));
+}
+function storeBars(list) {
+  const rows = Object.keys(STORES).map((s) => { const mine = list.filter((g) => g.store === s); return { s, n: mine.length, m: mine.reduce((a, g) => a + (g.playMinutes || 0), 0) }; }).filter((r) => r.n);
+  const byHours = rows.some((r) => r.m), val = (r) => (byHours ? r.m : r.n), all = rows.reduce((n, r) => n + val(r), 0);
+  return h('div', { class: 'bars' }, rows.sort((a, b) => val(b) - val(a)).slice(0, 6).map((r) => h('div', {}, h('span', {}, icon(r.s), STORES[r.s]), h('span', { class: 'num' }, byHours ? hours(r.m) || 'No hours yet' : `${r.n} ${r.n === 1 ? 'game' : 'games'}`), h('span', { class: 'track' }, h('i', { style: { width: `${val(r) / all * 100}%` } })))));
 }
 /** A game shown large: name, when it was last played, and what to do with it. */
 function about(g, title) {
@@ -156,8 +190,9 @@ function section(s, home) {
   }
   if (s.limit) list = list.slice(0, s.limit);
   if (!list.length && home) return null;
-  return h('section', { class: `section${half}`, 'data-source': s.source },
-    h('header', {}, h('h2', {}, s.title), s.view === 'stats' ? null : h('span', { class: 'count' }, String(total))),
+  const boxed = ['list', 'chart', 'days', 'stores'].includes(s.view) ? ' boxed' : '';
+  return h('section', { class: `section v-${s.view}${boxed}${half}`, 'data-source': s.source, 'aria-label': s.title },
+    s.view === 'stats' || !home ? null : h('header', {}, h('h2', {}, s.title), ['days', 'stores'].includes(s.view) ? null : h('span', { class: 'count' }, String(total))),
     list.length ? (VIEWS[s.view] || VIEWS.covers)(list) : emptyNote(s.source));
 }
 function emptyNote(src) {
@@ -168,23 +203,27 @@ function emptyNote(src) {
 // ---------- page ----------
 function render() { renderNav(); renderMain(); if (state.panel === 'stores' && !document.activeElement?.closest('#panel input')) renderPanel(); }
 
-const brand = () => h('div', { class: 'brand', role: 'img', 'aria-label': 'Headquarters' }, drawing(LOGO, 'logo'), drawing(WORD, 'word'));
+const brand = () => h('div', { class: 'brand' }, h('span', { class: 'tile-logo' }, drawing(LOGO, 'logo')), h('span', { class: 'id', role: 'img', 'aria-label': 'Headquarters' }, drawing(WORD, 'word')),
+  h('small', {}, state.scanning ? 'Scanning…' : `${state.games.filter((g) => g.installed && !g.hidden).length} games installed`));
+const pageIcon = (page) => (page.startsWith('store:') ? page.slice(6) : page.startsWith('tag:') ? 'tag' : page);
 function renderNav() {
-  const link = (page, label, n) => h('button', { type: 'button', class: 'nav-item', 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
-  const v = state.games.filter((g) => !g.hidden);
-  const n = (f) => v.filter(f).length;
+  const link = (page, label, n) => h('button', { type: 'button', class: 'nav-item', 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, icon(pageIcon(page)), h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
+  const v = state.games.filter((g) => !g.hidden), n = (f) => v.filter(f).length, t = ui.theme;
+  const scroll = $('#nav .links')?.scrollTop || 0;
   $('#nav').replaceChildren(
     brand(),
     h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favourites', n((g) => g.fav)),
-    h('div', { class: 'gap' }),
-    ...Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))),
-    ...(tags().length ? [h('div', { class: 'gap' })] : []),
-    ...tags().map((t) => link(`tag:${t}`, t, n((g) => (g.tags || []).includes(t)))),
-    ...(state.games.some((g) => g.hidden) ? [link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length)] : [])),
+      state.games.some((g) => g.hidden) ? link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length) : null,
+      v.length ? h('p', { class: 'group' }, 'Stores') : null,
+      Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))),
+      tags().length ? h('p', { class: 'group' }, 'Collections') : null,
+      tags().map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x))))),
     h('div', { class: 'tools' },
-      state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, h('span', {}, 'Restart to update')) : null,
-      h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, h('span', {}, 'Stores')),
-      h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('customize') }, h('span', {}, 'Customize'))));
+      state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, icon('rescan'), h('span', {}, 'Restart to update')) : null,
+      h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, icon('stores'), h('span', {}, 'Manage stores')),
+      h('button', { type: 'button', class: 'nav-item me', 'aria-label': `Customize. Theme: ${t.name}`, onclick: () => openPanel('customize') },
+        h('i', { style: { background: t.bgImage ? `url("${t.bgImage}") center/cover` : t.scene === 'none' ? t.colors.accent : `${sceneImage(t)} center/cover` } }), h('span', {}, h('b', {}, 'Customize'), h('small', {}, t.name)), icon('gear'))));
+  $('#nav .links').scrollTop = scroll;
 }
 function go(page) { state.page = page; state.q = ''; render(); $('#main').scrollTop = 0; }
 
@@ -193,16 +232,16 @@ function renderMain() {
   const rows = [...main.querySelectorAll('.row')].map((r) => r.scrollLeft);
   const focus = document.activeElement?.dataset?.id, typing = document.activeElement?.id === 'search', caret = typing && $('#search').selectionStart;
   const hiddenNav = t.nav === 'hidden';
-  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : null,
-    h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } }),
+  const q = state.q.trim(), title = q ? 'Search' : (sourceNames()[state.page] || (state.page === 'home' ? 'Home' : 'Games')).replace(/^Collection: /, '');
+  const tool = (name, label, fn, p = {}) => h('button', { class: 'btn square nav-item', type: 'button', title: label, 'aria-label': label, onclick: fn, ...p }, icon(name));
+  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : h('div', { class: 'here' }, icon(q ? 'search' : pageIcon(state.page)), h('h1', {}, title), state.page === 'home' || q ? null : h('span', { class: 'count' }, String(pickGames(state.page).length))),
+    hiddenNav ? h('button', { class: 'btn nav-item', type: 'button', onclick: () => go(state.page === 'home' ? 'all' : 'home') }, state.page === 'home' ? 'All games' : 'Home') : null,
+    h('label', { class: 'find' }, icon('search'), h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } })),
     h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
       Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
-    h('button', { class: 'btn nav-item', type: 'button', disabled: state.scanning, onclick: rescan }, state.scanning ? 'Scanning…' : 'Rescan'),
-    h('button', { class: 'btn nav-item', type: 'button', onclick: addGame }, 'Add a game'),
-    hiddenNav ? [
-      h('button', { class: 'btn nav-item', type: 'button', onclick: () => go(state.page === 'home' ? 'all' : 'home') }, state.page === 'home' ? 'All games' : 'Home'),
-      h('button', { class: 'btn nav-item', type: 'button', onclick: () => openPanel('stores') }, 'Stores'),
-      h('button', { class: 'btn nav-item', type: 'button', onclick: () => openPanel('customize') }, 'Customize')] : null);
+    tool('rescan', state.scanning ? 'Scanning…' : 'Rescan', rescan, { disabled: state.scanning, 'data-busy': state.scanning }),
+    hiddenNav ? [tool('stores', 'Stores', () => openPanel('stores')), tool('gear', 'Customize', () => openPanel('customize'))] : null,
+    h('button', { class: 'btn main nav-item', type: 'button', title: 'Add a game', 'aria-label': 'Add a game', onclick: addGame }, icon('add'), 'Add a game'));
 
   let body;
   const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list') || 'covers';
@@ -381,9 +420,9 @@ function customizePanel() {
     const mine = !!th.sections && th !== BASE; // saved themes bring their own home page; built-in looks keep yours
     const n = normalizeTheme(mine ? th : { ...th, sections: t.sections });
     return h('button', { class: 'preset', type: 'button', 'aria-pressed': String(n.name === t.name), onclick: () => useTheme(n) },
-      h('i', { class: 'mini', 'data-nav': n.nav, style: { background: n.scene === 'none' ? n.colors.bg : `${sceneImage(n)} center/cover` } },
-        h('b', { style: { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }),
-        h('s', {}, h('u', { style: { background: n.colors.text, width: '58%' } }), h('u', { style: { background: n.colors.accent, width: '30%', height: '.5rem', 'border-radius': `${Math.min(n.radius / 3, 4)}px` } }))), h('span', {}, n.name));
+      h('i', { class: 'mini', 'data-nav': n.nav, 'data-shell': n.shell, style: { background: n.scene === 'none' ? n.colors.bg : `${sceneImage(n)} center/cover` } },
+        h('b', { style: n.shell === 'window' ? {} : { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }),
+        h('s', { style: n.shell === 'window' ? { background: n.colors.bg } : {} }, h('u', { style: { background: n.colors.text, width: '58%' } }), h('u', { style: { background: n.colors.accent, width: '30%', height: '.5rem', 'border-radius': `${Math.min(n.radius / 3, 4)}px` } }))), h('span', {}, n.name));
   };
   const name = h('input', { class: 'field', value: t.name, 'aria-label': 'Theme name', style: { flex: '1', 'min-width': '0' } });
   const saveTheme = () => {
@@ -433,7 +472,7 @@ function customizePanel() {
   return [
     h('div', { class: 'btns', style: { 'margin-bottom': '1rem' } }, btn('Undo', stepBack, { id: 'undo', disabled: !undo.length }), btn('Reset look', resetTheme)),
     h('datalist', { id: 'fonts' }, ['Montserrat', 'Archivo', 'Bahnschrift', 'Segoe UI', 'Segoe UI Variable Display', 'Impact', 'Franklin Gothic Medium', 'Georgia', 'Sitka Heading', 'Trebuchet MS', 'Verdana', 'Cascadia Mono', 'Comic Sans MS'].map((f) => h('option', { value: f }))),
-    group('Themes', true, h('div', { class: 'presets' }, h('h3', {}, 'Solid'), PRESETS.filter((p) => (p.material ?? 'solid') === 'solid').map(swatch), h('h3', {}, 'Glass'), PRESETS.filter((p) => (p.material ?? 'solid') !== 'solid').map(swatch), ui.saved.length ? [h('h3', {}, 'Yours'), ui.saved.map(swatch)] : null),
+    group('Themes', true, h('div', { class: 'presets' }, PRESETS.map(swatch), ui.saved.length ? [h('h3', {}, 'Yours'), ui.saved.map(swatch)] : null),
       h('div', { class: 'btns', style: { 'flex-wrap': 'nowrap' } }, name, btn('Save theme', saveTheme)),
       h('div', { class: 'btns' }, btn('Export', exportTheme), btn('Import', importTheme),
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
@@ -441,9 +480,9 @@ function customizePanel() {
     group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
     group('Glass', false, choice('material', 'Surface'), range('glassTint', 'Tint', '%'), range('glassBlur', 'Blur'), range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'Tint and blur also set how much of the wallpaper shows through behind the menu. Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
-    group('Layout', false, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Layout', false, choice('shell', 'Window'), choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),

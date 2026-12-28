@@ -16,6 +16,29 @@ const SCENES = {
     return `<path fill="${fill}" d="M0 ${y + 70 * s}C260 ${y - 110 * s} 470 ${y - 90 * s} 760 ${y + 20 * s}S1310 ${y + 150 * s} 1600 ${y - 50 * s}V1000H0Z"/>`;
   }).join(''),
   bands: (bg, a, b, c) => [a, b, c, a, b].map((fill, i) => `<path fill="${fill}" d="M${-420 + i * 440} 1000L${180 + i * 440} 0h${i % 2 ? 130 : 230}L${(i % 2 ? -290 : -190) + i * 440} 1000Z"/>`).join(''),
+  desert: (bg, a, b, c) => {
+    const lit = mix(b, '#ffb35c', 0.3), dune = (id, top, from, to) => `<linearGradient id="${id}" x1="0" y1="0" x2="${top}" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
+    return `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".75" stop-color="${mix(a, lit, 0.45)}"/><stop offset="1" stop-color="${mix(a, lit, 0.75)}"/></linearGradient>${dune('d1', 0, mix(b, c, 0.35), c)}${dune('d2', 0.4, lit, mix(b, c, 0.55))}${dune('d3', 0.2, mix(b, c, 0.55), c)}${dune('d4', 0.3, b, mix(b, c, 0.8))}
+    <rect width="1600" height="430" fill="url(#sky)"/>
+    <path fill="url(#d1)" d="M0 372C180 330 300 366 470 350S800 300 980 344 1330 372 1600 322V1000H0Z"/>
+    <path fill="url(#d2)" d="M0 470C240 400 420 420 640 505 860 590 1130 500 1600 430V1000H0Z"/>
+    <path fill="url(#d3)" d="M640 505C520 590 380 640 0 700V1000H1600V640C1300 560 900 640 640 505Z"/>
+    <path fill="url(#d4)" d="M0 760C330 640 620 700 900 800S1390 860 1600 760V1000H0Z"/>
+    <path fill="${mix(c, '#000000', 0.25)}" d="M900 800C760 860 560 900 420 1000H1600V880C1350 900 1080 880 900 800Z"/>`;
+  },
+  peaks: (bg, a, b, c) => {
+    const haze = (i, from, to) => `<linearGradient id="p${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
+    const ridge = (i, y, step, high, seed) => { let d = `M0 1000V${y}`; for (let x = 0, k = 0; x < 1600; x += step, k++) { const up = high * (0.55 + 0.45 * Math.sin(k * 2.1 + seed)); d += `L${(x + step * 0.46).toFixed(0)} ${(y - up).toFixed(0)}L${(x + step * 0.62).toFixed(0)} ${(y - up * 0.62).toFixed(0)}L${x + step} ${(y - up * 0.12).toFixed(0)}`; } return `<path fill="url(#p${i})" d="${d}V1000Z"/>`; };
+    return `${haze(0, a, mix(a, b, 0.35))}${haze(1, mix(a, b, 0.55), mix(a, b, 0.25))}${haze(2, b, mix(a, b, 0.6))}${haze(3, mix(b, c, 0.55), mix(b, c, 0.25))}${haze(4, c, mix(c, b, 0.2))}<rect width="1600" height="1000" fill="url(#p0)"/>${ridge(1, 470, 400, 250, 1)}${ridge(2, 610, 320, 230, 3)}${ridge(3, 760, 270, 200, 5.2)}${ridge(4, 930, 230, 170, 0.4)}`;
+  },
+  silk: (bg, a, b, c) => {
+    let out = `<rect width="1600" height="1000" fill="${c}"/>`;
+    for (let i = 0; i < 6; i++) {
+      const y = -160 + i * 190, col = i % 2 ? b : a;
+      out += `<linearGradient id="s${i}" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="${col}"/><stop offset=".55" stop-color="${mix(col, c, 0.55)}"/><stop offset="1" stop-color="${c}"/></linearGradient><path fill="url(#s${i})" d="M-50 ${y + 260}C260 ${y + 20} 520 ${y + 420} 860 ${y + 190}S1330 ${y - 70} 1650 ${y + 120}V${y + 520}C1330 ${y + 330} 1180 ${y + 600} 860 ${y + 590}S260 ${y + 420}-50 ${y + 660}Z"/>`;
+    }
+    return out;
+  },
   // Broad diagonal cuts at the angle of the one through the logo.
   slash: (bg, a, b, c) => [[c, -300, 420], [a, 260, 520], [b, 900, 90], [a, 1060, 260], [b, 1440, 560], [c, 2120, 200]].map(([fill, x, w]) => `<path fill="${fill}" d="M${x - 420} 1000L${x + 580} 0h${w}L${x - 420 + w} 1000Z"/>`).join(''),
   mesh: (bg, a, b, c) => [[a, 240, 160, 900], [b, 1380, 120, 860], [c, 1240, 980, 900], [b, 160, 1000, 760]].map(([col, x, y, r], i) => `<radialGradient id="m${i}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient><rect width="1600" height="1000" fill="url(#m${i})"/>`).join(''),
@@ -82,7 +105,7 @@ let glassTheme = null;
 const calm = matchMedia('(prefers-reduced-transparency: reduce)');
 function dress(el) {
   const t = glassTheme;
-  if (!t || t.material === 'solid' || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
+  if (!t || t.material === 'solid' || (t.shell === 'window' && el.matches('.bar')) || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   const dark = lum(t.colors.bg) < 0.25;
