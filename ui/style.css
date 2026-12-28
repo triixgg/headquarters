@@ -15,7 +15,7 @@ h1,h2,h3{font-family:var(--head-font);font-weight:var(--head-weight);font-stretc
 #bg>*{position:absolute;max-width:none}
 body:not([data-bg=photo]) #bg,body[data-bg=photo] #backdrop{display:none}
 body[data-bg=photo]::before{content:"";position:fixed;inset:0;z-index:-1;background:color-mix(in srgb,var(--bg) var(--dim),transparent)}
-body[data-bg=photo]{background:none}
+body[data-bg=photo]{background:none;--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
 body[data-bg=scene]{background:none;--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
 body[data-bg=scene] #backdrop{background:var(--bg-image) center/cover}
 #app{display:flex;height:100%}

@@ -504,11 +504,11 @@ function customizePanel() {
   // Your own picture goes on top; without one, the theme's painted background shows.
   const choosePicture = async () => {
     const i = await call('pickBackground'); if (!i) return;
-    edit('bg', (x) => { if (!x.bgImage && x.bgDim === BASE.bgDim) x.bgDim = 35; x.bgImage = i; }); renderPanel();
+    edit(`bg ${Math.random()}`, (x) => { if (!x.bgImage && x.bgDim === BASE.bgDim) x.bgDim = 35; x.bgImage = i; }); renderPanel();
   };
   const background = () => [
     t.bgImage ? h('div', { class: 'bg-now' }, isVideo(t.bgImage) ? h('video', { src: t.bgImage, muted: true, loop: true, autoplay: true }) : h('img', { src: t.bgImage, alt: 'Your background' })) : null,
-    h('div', { class: 'btns' }, h('button', { class: `btn${t.bgImage ? '' : ' main'}`, type: 'button', onclick: choosePicture }, t.bgImage ? 'Change picture' : 'Use your own picture'), t.bgImage ? btn('Remove', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null),
+    h('div', { class: 'btns' }, h('button', { class: `btn${t.bgImage ? '' : ' main'}`, type: 'button', onclick: choosePicture }, t.bgImage ? 'Change picture' : 'Use your own picture'), t.bgImage ? btn('Remove', () => { edit(`bg ${Math.random()}`, (x) => { x.bgImage = ''; }); renderPanel(); }) : null),
     h('p', { class: 'muted', style: { margin: 0 } }, 'Shows behind your games. PNG, JPG, WebP, animated GIF, and MP4 or WebM video without sound.'),
     t.bgImage ? choice('bgFit', 'Size') : null,
     t.bgImage || (t.shell === 'window' && t.scene !== 'none') ? [range(t.bgImage ? 'bgDim' : 'sceneDim', 'Tint', '%'), range('bgBlur', 'Blur')] : null,
