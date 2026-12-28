@@ -482,7 +482,7 @@ function customizePanel() {
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, 'Tint and blur also set how much of the wallpaper shows through behind the menu. Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
-    group('Layout', false, choice('shell', 'Window'), choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? [choice('behind', 'Behind the menu'), t.behind === 'desktop' ? range('deskTint', 'Desktop tint', '%') : null] : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
@@ -551,5 +551,8 @@ addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; reques
   if (s.error) return toast(s.error);
   take(s.value);
   api.onLibrary?.(take);
+  const framed = (f) => { if (f) Object.assign(document.body.dataset, { max: f.max || f.full, full: f.full }); };
+  api.onFrame?.(framed); api.look?.({ symbol: ui.theme.colors.text }).then((r) => framed(r?.value));
+  document.documentElement.classList.toggle('clear', !!api.seeThrough);
   if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen
 })();

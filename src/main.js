@@ -27,6 +27,14 @@ const OLD_DATA = path.join(app.getPath('appData'), 'Spindle');
 const RENAMED = fs.existsSync(path.join(OLD_DATA, 'spindle.json'));
 if (RENAMED) app.setPath('userData', OLD_DATA);
 
+// On Windows the desktop shows through behind the menu. Windows only allows that without its own title bar, so the
+// page draws a strip to drag the window by, and Windows puts its three buttons on it.
+const STRIP = 34;
+const FRAME = process.platform === 'win32'
+  ? { transparent: true, backgroundColor: '#00000000', titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: STRIP } }
+  : { backgroundColor: '#0c0d0f' };
+const frame = () => ({ max: win.isMaximized(), full: win.isFullScreen() });
+
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
 const covers = () => path.join(app.getPath('userData'), 'covers');
 const hash = (s) => createHash('sha1').update(s).digest('hex');
@@ -47,10 +55,11 @@ function start() {
 
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 720, minHeight: 520, ...db.data.bounds,
-    backgroundColor: '#0c0d0f', title: 'Headquarters', icon: ICON, show: false,
+    title: 'Headquarters', icon: ICON, show: false, ...FRAME,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
+  for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(e, () => win.webContents.send('frame', frame()));
   win.on('close', (e) => {
     if (!win.isFullScreen() && !win.isMaximized()) { db.data.bounds = win.getBounds(); db.save(); }
     // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
@@ -230,6 +239,12 @@ async function fillCovers() {
 
 // ---------- calls from the UI ----------
 // Errors come back as { error } so the UI can show the plain message.
+/** Matches the window buttons to the theme. Returns whether the window fills the screen. */
+const look = (o) => {
+  if (process.platform === 'win32' && /^#[0-9a-f]{6}$/i.test(o?.symbol)) win.setTitleBarOverlay({ color: '#00000000', symbolColor: o.symbol, height: STRIP });
+  return frame();
+};
+
 const handle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win.webContents.mainFrame) return { error: 'Blocked.' };
   try { return { value: await fn(...a) }; } catch (err) { return { error: err.message }; }
@@ -242,6 +257,7 @@ const pick = async (title) => {
 
 handle('load', () => ({ ...snapshot(), ui: db.data.ui }));
 handle('scan', scan);
+handle('look', look);
 handle('saveUi', (ui) => { db.data.ui = ui; db.save(); });
 handle('play', async (id) => {
   const g = find(id), u = meta(id);

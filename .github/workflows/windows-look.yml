@@ -3,7 +3,7 @@ name: Windows look
 on:
   push:
     branches: ['claude/**']
-    paths: ['tools/look.js', '.github/workflows/windows-look.yml']
+    paths: ['tools/look.js', 'src/**', 'ui/**', '.github/workflows/windows-look.yml']
 permissions:
   contents: read
 jobs:

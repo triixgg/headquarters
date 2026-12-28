@@ -101,6 +101,9 @@ test('looks saved before 0.6 carry over', () => {
   const older = { ...mine }; delete older.shell;
   assert.equal(loadLook({ v: 2, theme: older, saved: [older] }).theme.shell, 'open', 'themes saved edge to edge stay that way');
   assert.equal(normalizeTheme(PRESETS[1]).shell, 'window');
+  const v7 = normalizeTheme(PRESETS[1]); delete v7.behind; delete v7.deskTint;
+  assert.equal(normalizeTheme(v7).behind, 'desktop', '0.7 themes get the see-through menu');
+  assert.equal(normalizeTheme({ ...v7, bgImage: 'data:image/png;base64,AA==' }).behind, 'painted', 'but a chosen picture keeps showing');
 });
 
 test('main process: scan, edit, launch and add a game (Electron stubbed)', async () => {

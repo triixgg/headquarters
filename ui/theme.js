@@ -8,7 +8,7 @@ const BASE = {
   colors: { bg: '#0d0d0e', surface: '#19191b', text: '#f6f6f7', accent: '#ffffff' },
   storeColors: { steam: '#5b8fc7', epic: '#c9ccd1', xbox: '#4fae54', gog: '#a86bd1', ubisoft: '#3f7cf0', ea: '#ef5a4c', battlenet: '#35b1e6', manual: '#f0b13a' },
   headFont: 'Segoe UI', bodyFont: 'Segoe UI', headWeight: 600, headStretch: 100, textSize: 15,
-  shell: 'window', nav: 'left', navWidth: 264,
+  shell: 'window', behind: 'desktop', deskTint: 35, nav: 'left', navWidth: 264,
   cardSize: 168, ratio: '2/3', gap: 18, radius: 14, corners: 'round', titles: 'below', storeMark: 'none', hover: 'lift', click: 'details',
   contentPad: 26, contentMax: 0, dimUninstalled: true,
   material: 'solid', floating: false, glassTint: 24, glassBlur: 14, glassBend: 45, glassShine: 60,
@@ -71,14 +71,15 @@ const CHOICES = {
   click: { details: 'Shows details', play: 'Starts it' },
   material: { solid: 'Solid', frosted: 'Frosted glass', liquid: 'Liquid glass' },
   scene: { none: 'Plain', aurora: 'Aurora', orbs: 'Orbs', dunes: 'Dunes', bands: 'Bands', contours: 'Contours', slash: 'Slash', mesh: 'Glow', desert: 'Desert', peaks: 'Mountains', silk: 'Silk' },
-  shell: { window: 'Rounded panel on wallpaper', open: 'Edge to edge' },
+  shell: { window: 'Rounded panel', open: 'Edge to edge' },
+  behind: { desktop: 'My desktop', painted: 'Theme wallpaper' },
   corners: { round: 'Rounded', cut: 'Cut off' },
   view: { stage: 'Stage', spotlight: 'Banner', mosaic: 'Mosaic', row: 'Scrolling row', covers: 'Cover grid', list: 'List', stats: 'Totals', days: 'Hours per day', chart: 'Most hours', stores: 'By store' },
   size: { full: 'Full width', half: 'Half width' },
 };
 const RANGES = {
   navWidth: [150, 340], cardSize: [90, 420], gap: [0, 60], radius: [0, 40], contentPad: [8, 120], contentMax: [0, 2400],
-  textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
+  textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], deskTint: [0, 90], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -95,8 +96,9 @@ function normalizeTheme(t) {
   out.name = out.name.slice(0, 60) || 'Untitled';
   for (const g of ['colors', 'storeColors', 'sceneColors']) for (const k in out[g]) if (HEX.test(t[g]?.[k])) out[g][k] = t[g][k];
   for (const k in RANGES) if (Number.isFinite(t[k])) out[k] = clamp(t[k], RANGES[k]);
-  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
+  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
   if (!('shell' in t) && 'css' in t) out.shell = 'open'; // saved before 0.7, when every theme was edge to edge
+  if (!('behind' in t) && t.bgImage) out.behind = 'painted'; // a picture picked before 0.8 keeps showing
   for (const k of ['dimUninstalled', 'floating']) if (typeof t[k] === 'boolean') out[k] = t[k];
   if (typeof t.bgImage === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(t.bgImage)) out.bgImage = t.bgImage;
   if (Array.isArray(t.sections)) {
@@ -161,10 +163,12 @@ function applyTheme(t) {
   set('content-max', t.contentMax >= 400 ? `${t.contentMax}px` : 'none');
   set('dim', `${t.bgDim}%`);
   set('bg-image', t.bgImage ? `url("${t.bgImage}")` : sceneImage(t));
+  set('desk-tint', `${t.deskTint}%`);
   set('tint', `${t.glassTint}%`); set('glass-blur', `${t.glassBlur}px`); set('shine', t.glassShine / 100);
   r.style.colorScheme = lum(t.colors.bg) < 0.25 ? 'dark' : 'light';
-  Object.assign(document.body.dataset, { shell: t.shell, nav: t.nav, titles: t.titles, storemark: t.storeMark, hover: t.hover, dim: t.dimUninstalled, bg: t.bgImage ? 'photo' : t.scene === 'none' ? 'none' : 'scene', material: t.material, floating: t.floating });
+  Object.assign(document.body.dataset, { shell: t.shell, behind: window.headquarters?.seeThrough && t.shell === 'window' ? t.behind : 'painted', nav: t.nav, titles: t.titles, storemark: t.storeMark, hover: t.hover, dim: t.dimUninstalled, bg: t.bgImage ? 'photo' : t.scene === 'none' ? 'none' : 'scene', material: t.material, floating: t.floating });
   document.getElementById('custom-css').textContent = t.css;
+  window.headquarters?.look?.({ symbol: t.colors.text });
   dressAll(t);
 }
 if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn };
