@@ -40,6 +40,7 @@ process.on('unhandledRejection', (e) => { console.error(e); app.exit(1); });
 app.whenReady().then(async () => {
   await Promise.all([wait(2500), genres()]);
   const win = BrowserWindow.getAllWindows()[0], js = (s) => win.webContents.executeJavaScript(s), box = () => JSON.stringify(win.getBounds());
+  for (const n of [0xa1, 0xa3, 0x201, 0x203, 0x231, 0x242, 0x246, 0x112]) win.hookWindowMessage(n, () => {});
   win.webContents.on('console-message', (e) => say('console', e.level, e.message));
   const paint = async (n, css) => {
     const w = new BrowserWindow({ width: 1280, height: 800, x: 0, y: 0, frame: false, show: true }); await w.loadURL('data:text/html,<body>'); await w.webContents.executeJavaScript(`document.body.style.cssText=${JSON.stringify(`margin:0;height:100vh;background:${css}`)}`);
