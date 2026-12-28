@@ -10,7 +10,10 @@ h1,h2,h3{font-family:var(--head-font);font-weight:var(--head-weight);font-stretc
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 #backdrop{position:fixed;inset:0;z-index:-1;background:var(--bg)}
-body[data-bg=photo] #backdrop{background:var(--bg-image) center/cover;filter:blur(var(--blur));inset:calc(var(--blur)*-2)}
+/* The user's own picture. It fills the window, or just the main panel when the desktop shows behind the menu. */
+#bg{position:fixed;inset:0;z-index:-2;overflow:hidden;background:var(--bg);pointer-events:none}
+#bg>*{position:absolute;max-width:none}
+body:not([data-bg=photo]) #bg,body[data-bg=photo] #backdrop{display:none}
 body[data-bg=photo]::before{content:"";position:fixed;inset:0;z-index:-1;background:color-mix(in srgb,var(--bg) var(--dim),transparent)}
 body[data-bg=photo]{background:none}
 body[data-bg=scene]{background:none;--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
@@ -99,7 +102,12 @@ body[data-nav=hidden] #nav{display:none}
 .btn.square{padding:.5rem .65rem;min-height:calc(1.45em + 1rem + 2px)}
 #main{container:main/inline-size}
 /* The rounded main panel carries the theme's background. The picture stays put while the page scrolls over it. */
-body[data-shell=window]:is([data-bg=scene],[data-bg=photo]) #main{background:linear-gradient(color-mix(in srgb,var(--bg) var(--main-dim),transparent) 0 0),var(--main-image) center/cover,var(--bg);--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
+body[data-shell=window][data-bg=scene] #main{background:linear-gradient(color-mix(in srgb,var(--bg) var(--main-dim),transparent) 0 0),var(--main-image) center/cover,var(--bg);--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
+body[data-shell=window][data-bg=photo] #main{background:none;--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
+body[data-behind=desktop][data-bg=photo] #main{background:color-mix(in srgb,var(--bg) var(--dim),transparent)}
+body[data-behind=desktop] #main{anchor-name:--main}
+body[data-behind=desktop] #bg{z-index:-1;position-anchor:--main;inset:anchor(top) anchor(right) anchor(bottom) anchor(left);border-radius:var(--slab)}
+body[data-bg=photo] #main :is(h2,.muted,.title){text-shadow:0 0 2px var(--bg),0 0 8px var(--bg),0 0 16px var(--bg)}
 /* Without this the blurred top bar and the scrollbar stick out past the rounded corners. The 1px keeps the outline. */
 body[data-shell=window] #main{clip-path:inset(-1px round calc(var(--slab) + 1px))}
 :is(#main,#panel,dialog){scrollbar-width:auto;scrollbar-color:auto}
@@ -285,6 +293,7 @@ body .wash .cover::after,body .wash .cover::before,.wash .art b{display:none}
 .preset{display:block;border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
 .preset:hover{border-color:var(--text)}
 .preset[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bg-now :is(img,video){display:block;width:100%;height:9rem;object-fit:cover;border-radius:min(var(--radius),14px);border:1px solid var(--line)}
 .preset .mini{display:flex;height:4rem;gap:.55rem}
 .mini b{flex:0 0 24%}.mini s{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:.4rem;padding:.55rem;text-decoration:none}
 .mini u{height:.35rem;border-radius:2px}

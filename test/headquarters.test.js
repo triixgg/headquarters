@@ -223,6 +223,20 @@ test('genres: Steam tags, other stores by title, and failures left for next time
   assert.deepEqual(none, {}, 'offline is not remembered as no genre');
 });
 
+test('backgrounds: any picture, GIF or video is copied unchanged and served, and nothing else is', async () => {
+  const b = require('../src/backgrounds'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-')), dir = path.join(root, 'backgrounds');
+  const make = (n, bytes) => { const f = path.join(root, n); fs.writeFileSync(f, Buffer.concat([Buffer.from(bytes, 'latin1'), Buffer.alloc(64, 7)])); return f; };
+  const gif = await b.addFile(dir, make('wrong name.png', 'GIF89a')), mp4 = await b.addFile(dir, make('a.mp4', '\0\0\0\x18ftypisom'));
+  assert.match(gif, /^cover:\/\/bg\/[0-9a-f]{40}\.gif$/); assert.equal(normalizeTheme({ bgImage: gif }).bgImage, gif);
+  const r = await b.serve(dir, gif); assert.equal(r.headers.get('content-type'), 'image/gif'); assert.equal((await r.arrayBuffer()).byteLength, 70, 'not re-encoded');
+  const part = await b.serve(dir, mp4, 'bytes=4-7'); assert.equal(part.status, 206); assert.equal(await part.text(), 'ftyp'); assert.equal(part.headers.get('content-range'), 'bytes 4-7/76');
+  await assert.rejects(b.addFile(dir, make('x.png', 'MZ not a picture')), /can’t be used/);
+  for (const bad of ['cover://bg/../../secret.gif', 'cover://bg/', 'file:///c:/x.gif']) assert.equal((await b.serve(dir, bad)).status, 404);
+  assert.equal(b.addData(dir, b.asData(dir, gif)), gif, 'survives export and import');
+  b.prune(dir, null); assert.equal(fs.readdirSync(dir).length, 2, 'nothing goes when settings are missing');
+  b.prune(dir, { theme: {}, saved: [{ bgImage: gif }] }); assert.deepEqual(fs.readdirSync(dir), [gif.slice(11)]);
+});
+
 test('covers: titles with ™ match, and newer Steam games use the address Steam gives', async () => {
   const { findArt, plain } = require('../src/art');
   assert.equal(plain('Apex Legends™'), plain('Apex Legends'));

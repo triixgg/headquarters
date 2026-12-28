@@ -90,6 +90,16 @@ app.whenReady().then(async () => {
   win.minimize(); await wait(600); win.restore(); await wait(900); await detail('blur on, after minimize'); win.hide(); await wait(400); win.show(); await wait(700); await detail('blur on, after tray');
   await blur(false); win.setFullScreen(true); await wait(800); win.setFullScreen(false); await wait(900); await detail('blur off, after full screen'); win.maximize(); await wait(900); await detail('blur off, maximized'); win.unmaximize(); await wait(900); win.minimize(); await wait(500); win.restore(); await wait(900); await detail('blur off, after minimize'); await wait(3200);
   await detail('blur off again'); text.destroy();
+  // The user's own background, through the real file picker handler, from real files.
+  const { dialog } = require('electron'), seen = () => js(`(()=>{const e=document.querySelector('#bg').firstChild,a=document.querySelector('#main').getBoundingClientRect(),c=document.querySelector('#bg').getBoundingClientRect();return JSON.stringify([e?.localName,e?.naturalWidth||e?.videoWidth,e?.currentTime,[a.x-c.x,a.y-c.y,a.right-c.right,a.bottom-c.bottom].map(Math.round).join()])})()`);
+  await theme('Headquarters'); await js(`ui.theme.sections=HOMES[2].sections;applyTheme(ui.theme);render();openPanel('customize');document.querySelectorAll('#panel details').forEach((d)=>{d.open=d.dataset.k==='Background'})`);
+  for (const [n, f] of [['gif', 'tools/media/test.gif'], ['mp4', 'tools/media/test.mp4']]) {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.resolve(f)] });
+    await js(`[...document.querySelectorAll('#panel button')].find((b)=>/picture/.test(b.textContent)).click()`); await wait(1500);
+    const area = async () => { const r = win.getBounds(); return (await win.webContents.capturePage({ x: 270, y: 60, width: r.width - 290, height: r.height - 80 })).toBitmap(); };
+    const one = await area(); await wait(600); const two = await area(); say('own background', n, await seen(), 'moves', !one.equals(two)); await shot(`own-${n}`);
+  }
+  say('saved as', await js('ui.theme.bgImage'), 'export', await js(`api.backgroundData(ui.theme.bgImage).then((r)=>String(r.value||r.error).slice(0,30))`)); await js(`openPanel('customize')`);
   await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   say('epic report', (await js(`api.epicReport().then((r)=>r.value||r.error)`)).replace(/\n/g, ' / ').slice(0, 300));

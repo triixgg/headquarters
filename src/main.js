@@ -14,6 +14,7 @@ const { startUpdates } = require('./updates');
 const { findGenres } = require('./genres');
 const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
 const { allowSnapping, keepClear, blurBehind } = require('./windows');
+const backgrounds = require('./backgrounds');
 const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
@@ -21,7 +22,7 @@ const UI = path.join(__dirname, '..', 'ui', 'index.html');
 const URL_SCHEMES = new Set(['steam:', 'com.epicgames.launcher:', 'uplay:', 'origin2:']);
 const EXE = /\.(exe|lnk|bat|cmd|url)$/i;
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'cover', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'cover', privileges: { standard: true, secure: true, stream: true } }]);
 
 const ICON = path.join(__dirname, '..', 'ui', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
@@ -69,6 +70,7 @@ const frame = () => {
 };
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
+const pictures = () => path.join(app.getPath('userData'), 'backgrounds');
 const covers = () => path.join(app.getPath('userData'), 'covers');
 const hash = (s) => createHash('sha1').update(s).digest('hex');
 const customCover = (id) => path.join(covers(), `custom-${hash(id)}.jpg`);
@@ -85,6 +87,7 @@ function start() {
     { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, genres: {}, folders: [], log: { days: {}, seen: {} } });
   // Spelled the British way until 0.9.1.
   for (const k of Object.values(db.data.genres)) k.list = k.list.map((x) => (x === 'Tower defence' ? 'Tower defense' : x));
+  backgrounds.prune(pictures(), db.data.ui);
   Menu.setApplicationMenu(null);
   protocol.handle('cover', serveCover);
 
@@ -256,6 +259,7 @@ async function download(url) {
 }
 async function serveCover(req) {
   try {
+    if (new URL(req.url).host === 'bg') return await backgrounds.serve(pictures(), req.url, req.headers?.get('range'));
     const id = decodeURIComponent(new URL(req.url).pathname.slice(1));
     const g = allGames().find((x) => x.id === id);
     if (g) {
@@ -328,6 +332,12 @@ const pick = async (title) => {
 handle('load', () => ({ ...snapshot(), ui: db.data.ui }));
 handle('scan', scan);
 handle('look', look);
+handle('pickBackground', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a background', properties: ['openFile'], filters: [{ name: 'Pictures, GIFs and videos', extensions: ['png', 'jpg', 'jpeg', 'jfif', 'gif', 'webp', 'avif', 'bmp', 'mp4', 'm4v', 'webm'] }, { name: 'All files', extensions: ['*'] }] });
+  return r.canceled ? null : backgrounds.addFile(pictures(), r.filePaths[0]);
+});
+handle('keepBackground', (data) => backgrounds.addData(pictures(), data));
+handle('backgroundData', (ref) => backgrounds.asData(pictures(), ref));
 handle('saveUi', (ui) => { db.data.ui = ui; db.save(); });
 handle('play', async (id) => {
   const g = find(id), u = meta(id);

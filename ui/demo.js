@@ -43,6 +43,7 @@ if (!window.headquarters) {
     }),
     removeFolder: ok((name) => { folders = folders.filter((f) => f !== name); for (const g of games) g.tags = g.tags.filter((t) => t !== name); return snap(); }),
     setCover: ok((id, d) => { get(id).cover = d; return snap(); }),
+    pickBackground: () => new Promise((done) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*,video/mp4,video/webm'; f.oncancel = () => done({ value: null }); f.onchange = () => { const r = new FileReader(); r.onload = () => done({ value: r.result }); r.readAsDataURL(f.files[0]); }; f.click(); }),
     setSteamKey: ok((k) => { key = !!k; return snap(); }),
     setExe: ok(demo), addManual: ok(demo), removeManual: ok(demo), openFolder: ok(demo), openKeyPage: ok(demo), checkUpdates: ok(demo), installUpdate: ok(demo),
   };

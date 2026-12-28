@@ -1,6 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const names = ['load', 'scan', 'saveUi', 'play', 'install', 'update', 'setCover', 'setExe', 'addManual', 'removeManual', 'openFolder', 'setSteamKey', 'openKeyPage', 'checkUpdates', 'installUpdate', 'look', 'saveFolder', 'removeFolder', 'epicReport'];
+const names = ['load', 'scan', 'saveUi', 'play', 'install', 'update', 'setCover', 'setExe', 'addManual', 'removeManual', 'openFolder', 'setSteamKey', 'openKeyPage', 'checkUpdates', 'installUpdate', 'look', 'saveFolder', 'removeFolder', 'epicReport', 'pickBackground', 'keepBackground', 'backgroundData'];
 contextBridge.exposeInMainWorld('headquarters', {
   seeThrough: process.platform === 'win32',
   onFrame: (fn) => { ipcRenderer.on('frame', (_e, s) => fn(s)); },

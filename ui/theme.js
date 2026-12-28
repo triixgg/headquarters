@@ -13,7 +13,7 @@ const BASE = {
   contentPad: 26, contentMax: 0, dimUninstalled: true,
   material: 'solid', floating: false, glassTint: 24, glassBlur: 14, glassBend: 45, glassShine: 60,
   scene: 'desert', sceneColors: { a: '#2b6c92', b: '#a83c0c', c: '#4d0d08' },
-  bgImage: '', bgDim: 60, bgBlur: 0, sceneDim: 25,
+  bgImage: '', bgDim: 60, bgBlur: 0, sceneDim: 25, bgFit: 'fill',
   sections: [
     { title: 'Totals', source: 'all', view: 'stats', limit: 0 },
     { title: 'Hours per day', source: 'all', view: 'days', limit: 0 },
@@ -71,6 +71,7 @@ const CHOICES = {
   click: { details: 'Shows details', play: 'Starts it' },
   material: { solid: 'Solid', frosted: 'Frosted glass', liquid: 'Liquid glass' },
   scene: { none: 'Plain', aurora: 'Aurora', orbs: 'Orbs', dunes: 'Dunes', bands: 'Bands', contours: 'Contours', slash: 'Slash', mesh: 'Glow', desert: 'Desert', peaks: 'Mountains', silk: 'Silk' },
+  bgFit: { fill: 'Fill the panel', fit: 'Show all of it', stretch: 'Stretch' },
   shell: { window: 'Rounded panel', open: 'Edge to edge' },
   behind: { desktop: 'My desktop', painted: 'Theme wallpaper' },
   corners: { round: 'Rounded', cut: 'Cut off' },
@@ -81,6 +82,9 @@ const RANGES = {
   navWidth: [150, 340], cardSize: [90, 420], gap: [0, 60], radius: [0, 40], contentPad: [8, 120], contentMax: [0, 2400],
   textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], sceneDim: [0, 95], deskTint: [0, 90], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
 };
+// A background is a copy kept by the app, or, in older and imported themes, the picture itself.
+const PICTURE = /^(cover:\/\/bg\/[0-9a-f]{40}\.[a-z0-9]{3,4}|data:(image\/(jpeg|png|webp|gif|avif|bmp)|video\/(mp4|webm));base64,[\w+/=]+)$/;
+const isVideo = (src) => /^data:video|\.(mp4|webm)$/.test(src);
 const HEX = /^#[0-9a-f]{6}$/i;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp = (n, [a, b]) => Math.min(b, Math.max(a, n));
@@ -96,12 +100,12 @@ function normalizeTheme(t) {
   out.name = out.name.slice(0, 60) || 'Untitled';
   for (const g of ['colors', 'storeColors', 'sceneColors']) for (const k in out[g]) if (HEX.test(t[g]?.[k])) out[g][k] = t[g][k];
   for (const k in RANGES) if (Number.isFinite(t[k])) out[k] = clamp(t[k], RANGES[k]);
-  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
+  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind', 'bgFit']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
   if (!('shell' in t) && 'css' in t) out.shell = 'open'; // saved before 0.7, when every theme was edge to edge
   if (!('behind' in t) && t.bgImage) out.behind = 'painted'; // a picture picked before 0.8 keeps showing
   out.deskBlur = t.deskBlur === true || t.deskBlur > 0; // a number of pixels in 0.9
   for (const k of ['dimUninstalled', 'floating', 'deskAuto']) if (typeof t[k] === 'boolean') out[k] = t[k];
-  if (typeof t.bgImage === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(t.bgImage)) out.bgImage = t.bgImage;
+  if (typeof t.bgImage === 'string' && PICTURE.test(t.bgImage)) out.bgImage = t.bgImage;
   if (Array.isArray(t.sections)) {
     out.sections = t.sections.slice(0, 30).filter((s) => s && typeof s === 'object').map((s) => ({
       // The shelf of spines is gone. Themes saved with one get a cover grid in its place.
@@ -158,6 +162,24 @@ function deskTintFor(t, light) {
   while (tint < 85 && contrast(t.colors.text, mix(hex, t.colors.bg, tint / 100)) < 4.5) tint += 5;
   return tint;
 }
+let shown = '';
+/** The user's own picture, GIF or video. It is a real element, because blurring a CSS background would freeze a GIF. */
+function showPicture(t) {
+  const box = document.getElementById('bg');
+  if (t.bgImage !== shown) {
+    shown = t.bgImage;
+    if (!shown) box.replaceChildren();
+    else {
+      const el = document.createElement(isVideo(shown) ? 'video' : 'img');
+      if (el.localName === 'video') Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true });
+      else el.alt = '';
+      el.onerror = () => { if (box.contains(el)) toast('That background can’t be shown. Try a different file.'); };
+      el.src = shown; box.replaceChildren(el);
+    }
+  }
+  const el = box.firstChild;
+  if (el) Object.assign(el.style, { objectFit: { fill: 'cover', fit: 'contain', stretch: 'fill' }[t.bgFit], filter: t.bgBlur ? `blur(${t.bgBlur}px)` : '', inset: `${-2 * t.bgBlur}px`, width: `calc(100% + ${4 * t.bgBlur}px)`, height: `calc(100% + ${4 * t.bgBlur}px)` });
+}
 function applyTheme(t) {
   const r = document.documentElement, set = (k, v) => r.style.setProperty(`--${k}`, v);
   for (const k in t.colors) set(k, t.colors[k]);
@@ -173,7 +195,7 @@ function applyTheme(t) {
   set('ratio', t.ratio.replace('/', ' / '));
   set('content-max', t.contentMax >= 400 ? `${t.contentMax}px` : 'none');
   set('dim', `${t.bgDim}%`); set('main-dim', `${t.bgImage ? t.bgDim : t.sceneDim}%`); set('main-image', t.bgBlur ? sceneImage(t, t.bgBlur) : 'var(--bg-image)');
-  set('bg-image', t.bgImage ? `url("${t.bgImage}")` : sceneImage(t));
+  set('bg-image', sceneImage(t));
   set('desk-tint', `${deskTintFor(t, deskLight)}%`);
   set('tint', `${t.glassTint}%`); set('glass-blur', `${t.glassBlur}px`); set('shine', t.glassShine / 100);
   r.style.colorScheme = lum(t.colors.bg) < 0.25 ? 'dark' : 'light';
@@ -181,5 +203,6 @@ function applyTheme(t) {
   document.getElementById('custom-css').textContent = t.css;
   window.headquarters?.look?.({ symbol: t.colors.text, blur: t.deskBlur && document.body.dataset.behind === 'desktop' });
   dressAll(t);
+  showPicture(t);
 }
 if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn };

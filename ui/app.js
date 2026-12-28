@@ -249,7 +249,7 @@ function renderNav() {
       state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, icon('rescan'), h('span', {}, 'Restart to update')) : null,
       h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, icon('stores'), h('span', {}, 'Manage stores')),
       h('button', { type: 'button', class: 'nav-item me', 'aria-label': `Customize. Theme: ${t.name}`, onclick: () => openPanel('customize') },
-        h('i', { style: { background: t.bgImage ? `url("${t.bgImage}") center/cover` : t.scene === 'none' ? t.colors.accent : `${sceneImage(t)} center/cover` } }), h('span', {}, h('b', {}, 'Customize'), h('small', {}, t.name)), icon('gear'))));
+        h('i', { style: { background: t.bgImage && !isVideo(t.bgImage) ? `url("${t.bgImage}") center/cover` : t.scene === 'none' ? t.colors.accent : `${sceneImage(t)} center/cover` } }), h('span', {}, h('b', {}, 'Customize'), h('small', {}, t.name)), icon('gear'))));
   $('#nav .links').scrollTop = scroll;
 }
 function go(page) { state.page = page; state.q = ''; render(); $('#main').scrollTop = 0; }
@@ -501,15 +501,30 @@ function customizePanel() {
     ui.saved = [...ui.saved.filter((x) => x.name !== nm), clone(t)];
     saveUi(); renderPanel(); toast(`Saved ${nm}.`);
   };
-  const exportTheme = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }));
+  // Your own picture goes on top; without one, the theme's painted background shows.
+  const choosePicture = async () => {
+    const i = await call('pickBackground'); if (!i) return;
+    edit('bg', (x) => { if (!x.bgImage && x.bgDim === BASE.bgDim) x.bgDim = 35; x.bgImage = i; }); renderPanel();
+  };
+  const background = () => [
+    t.bgImage ? h('div', { class: 'bg-now' }, isVideo(t.bgImage) ? h('video', { src: t.bgImage, muted: true, loop: true, autoplay: true }) : h('img', { src: t.bgImage, alt: 'Your background' })) : null,
+    h('div', { class: 'btns' }, h('button', { class: `btn${t.bgImage ? '' : ' main'}`, type: 'button', onclick: choosePicture }, t.bgImage ? 'Change picture' : 'Use your own picture'), t.bgImage ? btn('Remove', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null),
+    h('p', { class: 'muted', style: { margin: 0 } }, 'Shows behind your games. PNG, JPG, WebP, animated GIF, and MP4 or WebM video without sound.'),
+    t.bgImage ? choice('bgFit', 'Size') : null,
+    t.bgImage || (t.shell === 'window' && t.scene !== 'none') ? [range(t.bgImage ? 'bgDim' : 'sceneDim', 'Tint', '%'), range('bgBlur', 'Blur')] : null,
+    ...(t.bgImage ? [] : [choice('scene', 'Or painted'), ...(t.scene === 'none' ? [] : [color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color')])]),
+  ];
+  const exportTheme = async () => {
+    const own = t.bgImage.startsWith('cover:'), data = own ? await call('backgroundData', t.bgImage) : t.bgImage;
+    if (own && !data) toast('Exported without your background, because the file is too large to include.');
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...t, bgImage: data || '' }, null, 2)], { type: 'application/json' }));
     h('a', { href: url, download: `${t.name.replace(/[^\p{L}\p{N} _-]/gu, '')}.headquarters-theme.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
   const importTheme = () => {
     const f = h('input', { type: 'file', accept: '.json' });
     f.onchange = async () => {
-      try { const o = JSON.parse(await f.files[0].text()); if (!o.colors && !o.sections) throw 0; useTheme(o); toast(`Using ${ui.theme.name}.`); }
+      try { const o = JSON.parse(await f.files[0].text()); if (!o.colors && !o.sections) throw 0; if (/^data:/.test(o.bgImage) && !api.demo) o.bgImage = (await call('keepBackground', o.bgImage)) || ''; useTheme(o); toast(`Using ${ui.theme.name}.`); }
       catch { toast('That file isn’t a Headquarters theme.'); }
     };
     f.click();
@@ -547,6 +562,7 @@ function customizePanel() {
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
     group('Home page style', true, h('div', { class: 'presets' }, HOMES.map(homeButton)), h('p', { class: 'muted', style: { margin: 0 } }, 'These work with any theme.')),
     group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
+    group('Background', true, ...background()),
     group('Glass', false, clear ? [deskTint(), opt('Blur what’s behind', h('input', { type: 'checkbox', checked: t.deskBlur, onchange: (e) => edit('deskBlur', (x) => { x.deskBlur = e.target.checked; }) })),
         opt('Keep text readable', h('input', { id: 'desk-auto', type: 'checkbox', checked: t.deskAuto, onchange: (e) => { edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }); renderPanel(); } })),
         h('p', { class: 'muted', style: { margin: 0 } }, effects ? 'These cover everything see-through: the menu, the top bar and the edges. The blur comes from Windows and has one strength, so use Tint to make text easier to read.' : 'Blur needs Transparency effects turned on in Windows: Settings, Personalization, Colors.')] : null,
@@ -558,7 +574,6 @@ function customizePanel() {
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
-    group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), t.bgImage || (t.shell === 'window' && t.scene !== 'none') ? [range(t.bgImage ? 'bgDim' : 'sceneDim', 'Tint', '%'), range('bgBlur', 'Blur')] : null),
     group('Store colors', false, ...Object.keys(STORES).map((s) => color('storeColors', s, STORES[s]))),
     group('Updates', true, updates()),
     group('Custom CSS', false, h('p', { class: 'muted', style: { margin: 0 } }, 'Style anything the controls above don’t reach. If the app becomes unusable, press Ctrl+Shift+0 to reset the look.'), css),
