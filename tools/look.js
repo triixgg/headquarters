@@ -1,7 +1,7 @@
 'use strict';
 // Runs the app on a real Windows desktop with invented games, uses it with the mouse, and photographs the screen.
 const { app, BrowserWindow, nativeImage } = require('electron');
-const { execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path');
 const out = path.resolve('look'); fs.mkdirSync(out, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,11 +9,12 @@ const HEAD = `$ProgressPreference='SilentlyContinue'; Add-Type -AssemblyName Sys
 Add-Type -Name U -Namespace N -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a,int b,string c,int d);[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int e);'
 function At($x,$y){[void][N.U]::SetCursorPos($x,$y);Start-Sleep -m 120}; function Down{[N.U]::mouse_event(2,0,0,0,0);Start-Sleep -m 120}; function Up{[N.U]::mouse_event(4,0,0,0,0);Start-Sleep -m 60}
 `;
-const ps = (s) => execFileSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(HEAD + s, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 40000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+// Never blocking: the app runs in this same process and has to answer the mouse meanwhile.
+const ps = (s) => new Promise((done, fail) => execFile('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(HEAD + s, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 40000 }, (e, o) => (e ? fail(e) : done(o.trim()))));
 const say = (...a) => console.log('LOOK', ...a);
-const shot = (n) => {
+const shot = async (n) => {
   const f = path.join(out, `${n}.png`);
-  ps(`$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$b.Size); $i.Save('${f}')`);
+  await ps(`$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$b.Size); $i.Save('${f}')`);
   const b = nativeImage.createFromPath(f).toJPEG(72).toString('base64');
   for (let i = 0; i < b.length; i += 8000) console.log(`IMG ${n} ${b.slice(i, i + 8000)}`);
 };
@@ -42,36 +43,36 @@ app.whenReady().then(async () => {
   const paint = async (n, css) => {
     const w = new BrowserWindow({ width: 1280, height: 800, x: 0, y: 0, frame: false, show: true }); await w.loadURL('data:text/html,<body>'); await w.webContents.executeJavaScript(`document.body.style.cssText=${JSON.stringify(`margin:0;height:100vh;background:${css}`)}`);
     await wait(500); const f = path.join(out, `wall-${n}.bmp.png`); fs.writeFileSync(f, (await w.webContents.capturePage()).toPNG()); w.destroy();
-    say('wallpaper', n, ps(`[N.U]::SystemParametersInfo(20,0,'${f}',3)`)); await wait(900);
+    say('wallpaper', n, await ps(`[N.U]::SystemParametersInfo(20,0,'${f}',3)`)); await wait(900);
   };
   const theme = async (n) => { await js(`setTheme(${JSON.stringify(n)})`.replace('setTheme', '((n)=>{ui.theme=normalizeTheme(PRESETS.find((p)=>p.name===n));applyTheme(ui.theme);render()})')); await wait(700); };
-  ps(`(New-Object -ComObject Shell.Application).MinimizeAll()`); await wait(800);
+  await ps(`(New-Object -ComObject Shell.Application).MinimizeAll()`); await wait(800);
   await paint('alpine', await js(`sceneImage(normalizeTheme(PRESETS[1]))+' center/cover'`));
   win.restore(); win.show(); win.focus(); await wait(1200);
-  say('start', box(), 'data', await js('JSON.stringify(document.body.dataset)')); shot('1-start');
+  say('start', box(), 'data', await js('JSON.stringify(document.body.dataset)')); await shot('1-start');
   let b = win.getBounds();
-  drag(b.x + 450, b.y + 14, b.x + 500, b.y + 44); await wait(300); say('drag strip +50,+30', box());
-  b = win.getBounds(); drag(b.x + b.width - 2, b.y + 300, b.x + b.width - 62, b.y + 300); await wait(300); say('resize right -60', box());
-  b = win.getBounds(); drag(b.x + 300, b.y + b.height - 2, b.x + 300, b.y + b.height - 42); await wait(300); say('resize bottom -40', box());
-  b = win.getBounds(); drag(b.x + 1, b.y + 300, b.x + 31, b.y + 300); await wait(300); say('resize left +30', box());
-  b = win.getBounds(); click(b.x + 90, b.y + 150); await wait(400); say('menu click opens', await js('state.page'));
-  click(b.x + 450, b.y + 12, 2); await wait(900); say('double-click strip maximised', win.isMaximized(), await js('document.body.dataset.max')); shot('2-max');
-  const m = win.getBounds(); click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', !win.isMaximized(), box());
-  ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,0,0);[N.U]::keybd_event(0x25,0,2,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box());
-  ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);
+  await drag(b.x + 450, b.y + 14, b.x + 500, b.y + 44); await wait(300); say('drag strip +50,+30', box());
+  b = win.getBounds(); await drag(b.x + b.width - 2, b.y + 300, b.x + b.width - 62, b.y + 300); await wait(300); say('resize right -60', box());
+  b = win.getBounds(); await drag(b.x + 300, b.y + b.height - 2, b.x + 300, b.y + b.height - 42); await wait(300); say('resize bottom -40', box());
+  b = win.getBounds(); await drag(b.x + 1, b.y + 300, b.x + 31, b.y + 300); await wait(300); say('resize left +30', box());
+  b = win.getBounds(); await click(b.x + 90, b.y + 150); await wait(400); say('menu click opens', await js('state.page'));
+  await click(b.x + 450, b.y + 12, 2); await wait(900); say('double-click strip maximised', box(), win.isMaximized(), await js('document.body.dataset.max')); await shot('2-max');
+  const m = win.getBounds(); await click(m.x + m.width - 70, m.y + 20); await wait(900); say('window button restores', box());
+  await ps(`[N.U]::keybd_event(0x5B,0,0,0);[N.U]::keybd_event(0x25,0,1,0);[N.U]::keybd_event(0x25,0,3,0);[N.U]::keybd_event(0x5B,0,2,0)`); await wait(1200); say('Win+Left snap', box());
+  await ps(`[System.Windows.Forms.SendKeys]::SendWait('{ESC}')`); win.setBounds({ x: 40, y: 30, width: 900, height: 640 }); win.focus(); await wait(500);
   await js(`go('all')`); await wait(300); say('new folder', await js(`call('saveFolder',{was:null,name:'Weekend',ids:[],among:[]}).then(()=>state.folders.join())`)); await wait(300);
   const at = (s) => js(`(()=>{const r=document.querySelector(${JSON.stringify(s)}).getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+Math.min(r.height/2,60))]})()`);
   { const w = win.getContentBounds(), f = await at('.card[data-id="manual:3"]'), t = await at('#nav .links .nav-item[class="nav-item"]:nth-of-type(5)').catch(() => null) || [120, 300];
     const to = await js(`(()=>{const r=[...document.querySelectorAll('#nav .nav-item')].find((b)=>b.textContent.startsWith('Weekend')).getBoundingClientRect();return [Math.round(r.x+60),Math.round(r.y+r.height/2)]})()`);
-    ps(`At ${w.x + f[0]} ${w.y + f[1]}; Down; At ${w.x + f[0] - 20} ${w.y + f[1]}; At ${w.x + to[0] + 20} ${w.y + to[1]}; At ${w.x + to[0]} ${w.y + to[1]}; Start-Sleep -m 300; Up`); await wait(700);
+    await ps(`At ${w.x + f[0]} ${w.y + f[1]}; Down; At ${w.x + f[0] - 8} ${w.y + f[1]}; At ${w.x + f[0] - 20} ${w.y + f[1]}; At ${w.x + to[0] + 60} ${w.y + to[1]}; At ${w.x + to[0] + 20} ${w.y + to[1]}; At ${w.x + to[0]} ${w.y + to[1]}; Start-Sleep -m 300; Up`); await wait(700);
     say('dragged onto folder', await js(`JSON.stringify(state.games.filter((g)=>g.tags?.length).map((g)=>[g.name,g.tags]))`)); }
   say('genres in app', await js(`JSON.stringify(genres())`));
   win.setFullScreen(true); await wait(900); say('fullscreen strip', await js(`getComputedStyle(document.querySelector('#strip')).height`)); win.setFullScreen(false); await wait(700);
-  await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
-  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(500); shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
-  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(500); shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
-  await theme('Maximum contrast'); shot('6-open');
-  b = win.getBounds(); click(b.x + b.width - 20, b.y + 14); await wait(800); say('close button', win.isDestroyed());
+  await js(`go('home')`); await theme('Last light'); await js(`openPanel('customize')`); await wait(400); await shot('3-customize'); say('edge', await js(`JSON.stringify([240,244,248,252,256,280,284].map((x)=>{const e=document.elementFromPoint(x,330);return x+':'+(e?.id||e?.className||e?.tagName)}))`), 'tint', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`), JSON.stringify(await js('deskLight'))); await js(`openPanel('customize')`);
+  await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
+  await theme('Maximum contrast'); await shot('6-open');
+  b = win.getBounds(); await click(b.x + b.width - 20, b.y + 14); await wait(800); say('close button', win.isDestroyed());
   app.exit(0);
 });
 app.on('will-quit', (e) => e.preventDefault());

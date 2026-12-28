@@ -85,7 +85,7 @@ function start() {
   const tell = () => { if (win.isDestroyed()) return; const f = frame(), s = JSON.stringify(f); if (s !== was) { was = s; win.webContents.send('frame', f); } };
   for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'resize', 'focus']) win.on(e, () => { tell(); clearTimeout(later); later = setTimeout(tell, 250); });
   win.on('close', (e) => {
-    if (!win.isFullScreen() && !win.isMaximized()) { db.data.bounds = win.getBounds(); db.save(); }
+    if (!frame().max) { db.data.bounds = win.getBounds(); db.save(); }
     // Stay in the tray while a game runs, so its hours keep counting. Quits by itself afterwards.
     if (!quitting && busy()) { e.preventDefault(); hideToTray(); }
   });

@@ -15,6 +15,7 @@ const KNOWN = {
   fortnite: ['Shooter', 'Action', 'Survival'], valorant: ['Shooter', 'Action'], 'league of legends': ['Strategy', 'Action'], 'teamfight tactics': ['Strategy'], 'legends of runeterra': ['Card games', 'Strategy'],
   minecraft: ['Sandbox', 'Survival', 'Adventure'], 'minecraft launcher': ['Sandbox', 'Survival', 'Adventure'], 'minecraft for windows': ['Sandbox', 'Survival', 'Adventure'], roblox: ['Sandbox', 'Casual'], 'genshin impact': ['RPG', 'Open world', 'Action'], 'honkai star rail': ['RPG', 'Strategy'], 'zenless zone zero': ['Action', 'RPG'],
   'world of warcraft': ['MMO', 'RPG'], 'world of warcraft classic': ['MMO', 'RPG'], hearthstone: ['Card games', 'Strategy'], starcraft: ['Strategy'], 'starcraft ii': ['Strategy'], 'heroes of the storm': ['Strategy', 'Action'], 'diablo iii': ['RPG', 'Action'], 'warcraft iii reforged': ['Strategy'], 'escape from tarkov': ['Shooter', 'Survival'],
+  'rocket league': ['Sports', 'Racing'], 'fall guys': ['Platformer', 'Casual'],
   'grand theft auto v': ['Action', 'Open world', 'Shooter'], 'alan wake 2': ['Horror', 'Adventure', 'Action'],
 };
 const EDITION = / (?:(?:game of the year|goty|definitive|deluxe|ultimate|complete|standard|gold|premium|special|enhanced|legendary|anniversary|digital|windows|pc) )+edition$| (?:goty|remastered)$/;
