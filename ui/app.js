@@ -2,7 +2,7 @@
 const api = window.headquarters;
 const $ = (s, el = document) => el.querySelector(s);
 const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {} };
-let ui = { theme: clone(BASE), saved: [] };
+let ui = loadLook(null);
 const undo = [];
 
 // ---------- helpers ----------
@@ -40,7 +40,6 @@ function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(flushUi, 300
 function flushUi() { clearTimeout(saveTimer); saveTimer = null; api.saveUi(ui); }
 addEventListener('pagehide', () => { if (saveTimer) flushUi(); });
 
-const hashOf = (s) => { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.codePointAt(0), 16777619); return x >>> 0; };
 const HUES = [['#8c2f39', '#c65b4a'], ['#1f5673', '#5fa3b8'], ['#d9a441', '#b0552f'], ['#3b4a7a', '#8b86c9'], ['#4e6e3a', '#a3b565'], ['#e4ddcb', '#b9a98a'],
   ['#6a3d6f', '#c57ba3'], ['#22262f', '#59647a'], ['#c8603c', '#efb07b'], ['#2d7a6d', '#8fcbb0'], ['#b8c4cf', '#6f8ba3'], ['#7a4b2a', '#d19a5b']];
 function skin(g) {
@@ -93,32 +92,73 @@ function item(cls, g, ...kids) {
 const VIEWS = {
   covers: (list) => h('div', { class: 'covers' }, list.map(card)),
   row: (list) => h('div', { class: 'row' }, list.map(card)),
-  spines: (list) => h('div', { class: 'spines' }, list.map((g) => item('spine', g, h('span', { class: 't' }, g.name), cover(g)))),
+  mosaic: (list) => h('div', { class: 'mosaic' }, list.map((g) => item('tile', g, cover(g), h('span', { class: 'name' }, g.name)))),
+  chart: (list) => {
+    const most = Math.max(...list.map((g) => g.playMinutes || 0), 1);
+    return h('div', { class: 'chart' }, list.map((g) => item('meter', g, cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 'hrs' }, hours(g.playMinutes) || 'No hours yet'), h('span', { class: 'track' }, h('i', { style: { width: `${(g.playMinutes || 0) / most * 100}%` } })))));
+  },
+  stats,
   list: (list) => h('div', { class: 'list' }, list.map((g) => item('line', g, cover(g), h('span', { class: 'name' }, g.name), h('span', { class: 's' }, STORES[g.store]), h('span', { class: 'muted' }, ago(g.lastPlayed)), h('span', { class: 'muted' }, g.playing ? 'Playing now' : g.installed ? hours(g.playMinutes) : 'Not installed')))),
 };
 const timeNote = (g) => (g.playing ? 'Playing now' : state.sort === 'played' ? hours(g.playMinutes) || 'No hours yet' : null);
 const card = (g) => item('card', g, cover(g), h('span', { class: 'name' }, g.name), timeNote(g) && h('span', { class: 'muted time' }, timeNote(g)), h('span', { class: 'mark' }, STORES[g.store]));
 const playLabel = (g) => (g.installed ? 'Play' : g.canInstall ? 'Install' : 'Play');
 
+/** Totals for a group of games, and how they split between stores. */
+function stats(list) {
+  const mins = list.reduce((n, g) => n + (g.playMinutes || 0), 0), month = Date.now() - 30 * 864e5;
+  const box = (n, label) => h('div', { class: 'stat' }, h('b', {}, n.toLocaleString()), h('span', { class: 'muted' }, label));
+  const split = Object.keys(STORES).map((s) => [s, list.filter((g) => g.store === s).length]).filter(([, n]) => n);
+  return h('div', { class: 'stats' }, box(list.length, 'games'), box(list.filter((g) => g.installed).length, 'installed'), box(Math.round(mins / 60), 'hours played'), box(list.filter((g) => g.lastPlayed > month).length, 'played in the last 30 days'),
+    h('div', { class: 'split' }, h('div', { class: 'segs', 'aria-hidden': 'true' }, split.map(([s, n]) => h('i', { style: { 'flex-grow': String(n), background: `var(--store-${s})` } }))),
+      h('div', { class: 'keys' }, split.map(([s, n]) => h('span', { style: { '--store': `var(--store-${s})` } }, `${STORES[s]} ${n}`)))));
+}
+/** A game shown large: name, when it was last played, and what to do with it. */
+function about(g, title) {
+  return h('div', { class: 'about' }, title && h('p', { class: 'muted' }, title), h('h2', {}, g.name),
+    h('p', { class: 'muted' }, `${STORES[g.store]}. ${g.lastPlayed ? `Last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'Not played yet'}${g.playMinutes ? `, ${hours(g.playMinutes)} in total` : ''}.`),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn main nav-item', type: 'button', onclick: () => start(g) }, playLabel(g)),
+      h('button', { class: 'btn nav-item', type: 'button', onclick: () => openDetails(g.id) }, 'Details')));
+}
+const wash = (g) => h('div', { class: 'wash', 'aria-hidden': 'true' }, cover(g));
+const staged = {}; // which game each stage is showing, kept while the page redraws
+function stage(list, s) {
+  const key = `${s.source}|${s.title}`, view = h('div', { class: 'show' });
+  let armed = false;
+  const show = (g) => {
+    staged[key] = g.id;
+    view.replaceChildren(wash(g), about(g, s.title), cover(g));
+    for (const b of strip.children) b.classList.toggle('on', b.dataset.id === g.id);
+  };
+  const strip = h('div', { class: 'row strip' }, list.map((g) => {
+    const b = item('chip', g, cover(g));
+    b.onfocus = () => { if (staged[key] !== g.id) show(g); };
+    // The first mouse click brings a game up; the next one, or Enter / A on a controller, opens it.
+    b.onpointerdown = () => { armed = staged[key] === g.id; };
+    b.addEventListener('click', (e) => { if (e.detail && !armed) { e.stopImmediatePropagation(); b.focus(); show(g); } }, true);
+    return b;
+  }));
+  show(list.find((g) => g.id === staged[key]) || list[0]);
+  return h('div', { class: 'stage' }, view, list.length > 1 ? strip : null);
+}
+
 function section(s, home) {
   let list = pickGames(s.source);
-  const total = list.length;
+  // Before anything has been played, the big views show what's installed.
+  if (!list.length && home && s.source === 'recent' && ['stage', 'spotlight', 'mosaic'].includes(s.view)) { list = pickGames('installed'); s = { ...s, title: 'Installed' }; }
+  const total = list.length, half = s.size === 'half' ? ' half' : '';
+  if (s.view === 'stage' && total) return h('section', { class: `section${half}`, 'data-source': s.source, 'aria-label': s.title }, stage(s.limit ? list.slice(0, s.limit) : list.slice(0, 60), s));
   if (s.view === 'spotlight') {
     const g = list[0];
     if (!g) return home ? null : emptyNote(s.source);
-    return h('section', { class: 'section spot', 'data-source': s.source, style: { '--store': `var(--store-${g.store})` } },
-      cover(g),
-      h('div', {}, h('p', { class: 'muted' }, s.title), h('h2', {}, g.name),
-        h('p', { class: 'muted' }, `${STORES[g.store]}. ${g.lastPlayed ? `Last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'Not played yet'}${g.playMinutes ? `, ${hours(g.playMinutes)} in total` : ''}.`),
-        h('div', { class: 'acts' },
-          h('button', { class: 'btn main nav-item', type: 'button', onclick: () => start(g) }, playLabel(g)),
-          h('button', { class: 'btn nav-item', type: 'button', onclick: () => openDetails(g.id) }, 'Details'))));
+    return h('section', { class: `section spot${half}`, 'data-source': s.source, style: { '--store': `var(--store-${g.store})` } }, wash(g), cover(g), about(g, s.title));
   }
   if (s.limit) list = list.slice(0, s.limit);
   if (!list.length && home) return null;
-  return h('section', { class: 'section', 'data-source': s.source },
-    h('header', {}, h('h2', {}, s.title), h('span', { class: 'count' }, String(total))),
-    list.length ? VIEWS[s.view](list) : emptyNote(s.source));
+  return h('section', { class: `section${half}`, 'data-source': s.source },
+    h('header', {}, h('h2', {}, s.title), s.view === 'stats' ? null : h('span', { class: 'count' }, String(total))),
+    list.length ? (VIEWS[s.view] || VIEWS.covers)(list) : emptyNote(s.source));
 }
 function emptyNote(src) {
   const say = { favorites: 'No favourites yet. Open a game and choose Add to favourites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.' }[src] || 'No games here yet.';
@@ -128,12 +168,13 @@ function emptyNote(src) {
 // ---------- page ----------
 function render() { renderNav(); renderMain(); if (state.panel === 'stores' && !document.activeElement?.closest('#panel input')) renderPanel(); }
 
+const brand = () => h('div', { class: 'brand', role: 'img', 'aria-label': 'Headquarters' }, drawing(LOGO, 'logo'), drawing(WORD, 'word'));
 function renderNav() {
   const link = (page, label, n) => h('button', { type: 'button', class: 'nav-item', 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
   const v = state.games.filter((g) => !g.hidden);
   const n = (f) => v.filter(f).length;
   $('#nav').replaceChildren(
-    h('div', { class: 'brand' }, 'Headquarters'),
+    brand(),
     h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favourites', n((g) => g.fav)),
     h('div', { class: 'gap' }),
     ...Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))),
@@ -152,7 +193,7 @@ function renderMain() {
   const rows = [...main.querySelectorAll('.row')].map((r) => r.scrollLeft);
   const focus = document.activeElement?.dataset?.id, typing = document.activeElement?.id === 'search', caret = typing && $('#search').selectionStart;
   const hiddenNav = t.nav === 'hidden';
-  const bar = h('div', { class: 'bar' },
+  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : null,
     h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } }),
     h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
       Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
@@ -164,7 +205,7 @@ function renderMain() {
       h('button', { class: 'btn nav-item', type: 'button', onclick: () => openPanel('customize') }, 'Customize')] : null);
 
   let body;
-  const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list' || v === 'spines') || 'covers';
+  const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list') || 'covers';
   if (state.q.trim()) {
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = state.games.filter((g) => !g.hidden && words.every((w) => `${g.name} ${STORES[g.store]} ${(g.tags || []).join(' ')}`.toLowerCase().includes(w))).sort(SORTS[state.sort]);
@@ -175,7 +216,8 @@ function renderMain() {
       state.scanning ? null : [h('button', { class: 'btn', type: 'button', onclick: () => openPanel('stores') }, 'Open Stores'), h('button', { class: 'btn', type: 'button', onclick: addGame }, 'Add a game')])];
   } else if (state.page === 'home') {
     body = t.sections.map((s) => section(s, true)).filter(Boolean);
-    if (!body.length) body = [h('div', { class: 'empty' }, 'Your home page has nothing to show. Add or change sections in Customize.', h('div', {}, h('button', { class: 'btn', type: 'button', onclick: () => openPanel('customize') }, 'Customize')))];
+    if (body.length) body = [h('div', { class: 'home' }, body)];
+    else body = [h('div', { class: 'empty' }, 'Your home page has nothing to show. Add or change sections in Customize.', h('div', {}, h('button', { class: 'btn', type: 'button', onclick: () => openPanel('customize') }, 'Customize')))];
   } else body = [section({ title: (sourceNames()[state.page] || 'Games').replace(/^Collection: /, ''), source: state.page, view: libView, limit: 0 })];
 
   main.replaceChildren(bar, ...body);
@@ -336,10 +378,12 @@ function customizePanel() {
   note();
 
   const swatch = (th) => {
-    const n = normalizeTheme(th);
+    const mine = !!th.sections && th !== BASE; // saved themes bring their own home page; built-in looks keep yours
+    const n = normalizeTheme(mine ? th : { ...th, sections: t.sections });
     return h('button', { class: 'preset', type: 'button', 'aria-pressed': String(n.name === t.name), onclick: () => useTheme(n) },
-      n.scene !== 'none' ? h('i', { class: 'scene', style: { 'background-image': sceneImage(n) } }, h('b', { style: { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }, h('u', { style: { background: n.colors.accent } }), h('s', { style: { background: n.colors.text } })))
-        : h('i', {}, ['bg', 'surface', 'accent', 'text'].map((c) => h('b', { style: { background: n.colors[c] } }))), h('span', {}, n.name));
+      h('i', { class: 'mini', 'data-nav': n.nav, style: { background: n.scene === 'none' ? n.colors.bg : `${sceneImage(n)} center/cover` } },
+        h('b', { style: { background: n.material === 'solid' ? n.colors.surface : `color-mix(in srgb, ${n.colors.surface} 60%, transparent)` } }),
+        h('s', {}, h('u', { style: { background: n.colors.text, width: '58%' } }), h('u', { style: { background: n.colors.accent, width: '30%', height: '.5rem', 'border-radius': `${Math.min(n.radius / 3, 4)}px` } }))), h('span', {}, n.name));
   };
   const name = h('input', { class: 'field', value: t.name, 'aria-label': 'Theme name', style: { flex: '1', 'min-width': '0' } });
   const saveTheme = () => {
@@ -363,6 +407,12 @@ function customizePanel() {
     f.click();
   };
 
+  const homeButton = (o) => {
+    const NS = 'http://www.w3.org/2000/svg', pic = document.createElementNS(NS, 'svg');
+    pic.setAttribute('viewBox', '0 0 100 64'); pic.setAttribute('aria-hidden', 'true');
+    for (const [x, y, width, height, strong] of o.sketch) { const r = document.createElementNS(NS, 'rect'); for (const [k, v] of Object.entries({ x, y, width, height, rx: 1.2, class: strong ? 'strong' : '' })) r.setAttribute(k, v); pic.append(r); }
+    return h('button', { class: 'preset', type: 'button', title: o.about, 'aria-pressed': String(JSON.stringify(o.sections) === JSON.stringify(t.sections)), onclick: () => { edit(`home ${Math.random()}`, (x) => { x.sections = clone(o.sections); }); go('home'); renderPanel(); } }, pic, h('span', {}, o.name));
+  };
   const sections = t.sections.map((s, i) => {
     const ch = (key, fn) => edit(`sec${i}${key}`, (x) => fn(x.sections[i], x.sections));
     const move = (by) => { ch(`move${Math.random()}`, (_, all) => { const [m] = all.splice(i, 1); all.splice(i + by, 0, m); }); renderPanel(); };
@@ -371,7 +421,8 @@ function customizePanel() {
       h('input', { class: 'field', value: s.title, 'aria-label': 'Section title', oninput: (e) => ch('title', (x) => { x.title = e.target.value; }) }),
       h('div', { class: 'two' },
         h('label', {}, 'Show', select(s.source, names, (v) => { ch('source', (x) => { x.source = v; }); })),
-        h('label', {}, 'As', select(s.view, CHOICES.view, (v) => { ch('view', (x) => { x.view = v; }); }))),
+        h('label', {}, 'As', select(s.view, CHOICES.view, (v) => { ch('view', (x) => { x.view = v; }); })),
+        h('label', {}, 'Width', select(s.size || 'full', CHOICES.size, (v) => { ch('size', (x) => { if (v === 'half') x.size = v; else delete x.size; }); }))),
       h('label', { class: 'opt' }, 'Most to show', h('input', { class: 'field', type: 'number', min: '0', max: '500', value: s.limit ? String(s.limit) : '', placeholder: 'No limit', oninput: (e) => ch('limit', (x) => { x.limit = clamp(+e.target.value || 0, [0, 500]); }) })),
       h('div', { class: 'btns' }, btn('Up', () => move(-1), { disabled: i === 0 }), btn('Down', () => move(1), { disabled: i === t.sections.length - 1 }),
         btn('Remove', () => { ch(`rm${Math.random()}`, (_, all) => all.splice(i, 1)); renderPanel(); })));
@@ -381,18 +432,19 @@ function customizePanel() {
 
   return [
     h('div', { class: 'btns', style: { 'margin-bottom': '1rem' } }, btn('Undo', stepBack, { id: 'undo', disabled: !undo.length }), btn('Reset look', resetTheme)),
-    h('datalist', { id: 'fonts' }, ['Bahnschrift', 'Segoe UI', 'Segoe UI Variable Display', 'Impact', 'Franklin Gothic Medium', 'Georgia', 'Sitka Heading', 'Trebuchet MS', 'Verdana', 'Cascadia Mono', 'Comic Sans MS'].map((f) => h('option', { value: f }))),
-    group('Themes', true, h('div', { class: 'presets' }, h('h3', {}, 'Glass'), PRESETS.filter((p) => (p.material ?? 'solid') !== 'solid').map(swatch), h('h3', {}, 'Solid'), PRESETS.filter((p) => (p.material ?? 'solid') === 'solid').map(swatch), ui.saved.length ? [h('h3', {}, 'Yours'), ui.saved.map(swatch)] : null),
+    h('datalist', { id: 'fonts' }, ['Montserrat', 'Archivo', 'Bahnschrift', 'Segoe UI', 'Segoe UI Variable Display', 'Impact', 'Franklin Gothic Medium', 'Georgia', 'Sitka Heading', 'Trebuchet MS', 'Verdana', 'Cascadia Mono', 'Comic Sans MS'].map((f) => h('option', { value: f }))),
+    group('Themes', true, h('div', { class: 'presets' }, h('h3', {}, 'Solid'), PRESETS.filter((p) => (p.material ?? 'solid') === 'solid').map(swatch), h('h3', {}, 'Glass'), PRESETS.filter((p) => (p.material ?? 'solid') !== 'solid').map(swatch), ui.saved.length ? [h('h3', {}, 'Yours'), ui.saved.map(swatch)] : null),
       h('div', { class: 'btns', style: { 'flex-wrap': 'nowrap' } }, name, btn('Save theme', saveTheme)),
       h('div', { class: 'btns' }, btn('Export', exportTheme), btn('Import', importTheme),
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
-    group('Home page', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
+    group('Home page style', true, h('div', { class: 'presets' }, HOMES.map(homeButton)), h('p', { class: 'muted', style: { margin: 0 } }, 'These work with any theme.')),
+    group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
     group('Glass', false, choice('material', 'Surface'), range('glassTint', 'Tint', '%'), range('glassBlur', 'Blur'), range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, 'Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
     group('Layout', false, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
-    group('Covers and spines', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corners'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'), range('spineSize', 'Spine height'),
+    group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),
     group('Background', false, choice('scene', 'Painted'), color('sceneColors', 'a', 'First colour'), color('sceneColors', 'b', 'Second colour'), color('sceneColors', 'c', 'Third colour'), h('p', { class: 'muted', style: { margin: 0 } }, t.bgImage ? 'Your picture covers the painted background.' : 'Or use your own picture:'), h('div', { class: 'btns' }, btn('Choose picture', async () => { const i = await pickImage(2560); if (i) { edit('bg', (x) => { x.bgImage = i; }); renderPanel(); } }), t.bgImage ? btn('Remove picture', () => { edit('bg', (x) => { x.bgImage = ''; }); renderPanel(); }) : null), range('bgDim', 'Tint', '%'), range('bgBlur', 'Blur')),
@@ -455,7 +507,7 @@ addEventListener('gamepadconnected', () => { if (!held.on) { held.on = 1; reques
 // ---------- go ----------
 (async () => {
   const s = await api.load();
-  if (s.value?.ui) ui = { theme: normalizeTheme(s.value.ui.theme), saved: (s.value.ui.saved || []).map(normalizeTheme) };
+  if (s.value?.ui) { ui = loadLook(s.value.ui); if (s.value.ui.v !== ui.v) saveUi(); }
   applyTheme(ui.theme);
   if (s.error) return toast(s.error);
   take(s.value);

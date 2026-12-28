@@ -16,6 +16,9 @@ const SCENES = {
     return `<path fill="${fill}" d="M0 ${y + 70 * s}C260 ${y - 110 * s} 470 ${y - 90 * s} 760 ${y + 20 * s}S1310 ${y + 150 * s} 1600 ${y - 50 * s}V1000H0Z"/>`;
   }).join(''),
   bands: (bg, a, b, c) => [a, b, c, a, b].map((fill, i) => `<path fill="${fill}" d="M${-420 + i * 440} 1000L${180 + i * 440} 0h${i % 2 ? 130 : 230}L${(i % 2 ? -290 : -190) + i * 440} 1000Z"/>`).join(''),
+  // Broad diagonal cuts at the angle of the one through the logo.
+  slash: (bg, a, b, c) => [[c, -300, 420], [a, 260, 520], [b, 900, 90], [a, 1060, 260], [b, 1440, 560], [c, 2120, 200]].map(([fill, x, w]) => `<path fill="${fill}" d="M${x - 420} 1000L${x + 580} 0h${w}L${x - 420 + w} 1000Z"/>`).join(''),
+  mesh: (bg, a, b, c) => [[a, 240, 160, 900], [b, 1380, 120, 860], [c, 1240, 980, 900], [b, 160, 1000, 760]].map(([col, x, y, r], i) => `<radialGradient id="m${i}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient><rect width="1600" height="1000" fill="url(#m${i})"/>`).join(''),
   contours: (bg, a, b, c) => {
     let out = '';
     for (const [cx, cy, n, col] of [[380, 360, 13, a], [1260, 700, 14, b], [1130, 60, 7, c]]) for (let k = 1; k <= n; k++) {
@@ -94,16 +97,5 @@ const glassPanes = () => document.querySelectorAll('#nav,#panel,#details,.bar');
 function dressAll(t) {
   if (t) glassTheme = t;
   for (const el of glassPanes()) { glassWatch.observe(el); dress(el); }
-  fitBrand();
 }
 calm.addEventListener('change', () => dressAll());
-
-/** Shrink the app name when a theme's font and menu width leave too little room for it. */
-function fitBrand() {
-  const b = document.querySelector('#nav .brand');
-  if (!b) return;
-  b.style.removeProperty('font-size');
-  if (b.scrollWidth <= b.clientWidth) return;
-  const s = getComputedStyle(b), room = b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), need = b.scrollWidth - parseFloat(s.paddingLeft);
-  b.style.fontSize = `${Math.max(11, parseFloat(s.fontSize) * room / need * 0.98)}px`;
-}

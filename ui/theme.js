@@ -4,70 +4,68 @@
 const STORES = { steam: 'Steam', epic: 'Epic Games', xbox: 'Xbox', gog: 'GOG', ubisoft: 'Ubisoft Connect', ea: 'EA app', battlenet: 'Battle.net', manual: 'Added by you' };
 
 const BASE = {
-  name: 'Cabinet',
-  colors: { bg: '#17302f', surface: '#21413f', text: '#eaf2ec', accent: '#f0b13a' },
+  name: 'Headquarters',
+  colors: { bg: '#0c0d0f', surface: '#191b1f', text: '#f4f5f6', accent: '#ffffff' },
   storeColors: { steam: '#5b8fc7', epic: '#c9ccd1', xbox: '#4fae54', gog: '#a86bd1', ubisoft: '#3f7cf0', ea: '#ef5a4c', battlenet: '#35b1e6', manual: '#f0b13a' },
-  headFont: 'Bahnschrift', bodyFont: 'Segoe UI', headWeight: 600, headStretch: 80, textSize: 15,
-  nav: 'left', navWidth: 210,
-  cardSize: 168, ratio: '2/3', gap: 20, radius: 4, titles: 'below', storeMark: 'bar', hover: 'lift', click: 'details',
-  spineSize: 300, contentPad: 36, contentMax: 0, dimUninstalled: true,
+  headFont: 'Montserrat', bodyFont: 'Segoe UI', headWeight: 700, headStretch: 100, textSize: 15,
+  nav: 'left', navWidth: 224,
+  cardSize: 172, ratio: '2/3', gap: 20, radius: 8, corners: 'round', titles: 'below', storeMark: 'none', hover: 'lift', click: 'details',
+  contentPad: 36, contentMax: 0, dimUninstalled: true,
   material: 'solid', floating: false, glassTint: 45, glassBlur: 4, glassBend: 45, glassShine: 60,
-  scene: 'none', sceneColors: { a: '#1f5a55', b: '#2b4a6b', c: '#5a4a2a' },
+  scene: 'none', sceneColors: { a: '#1d2026', b: '#262a31', c: '#14161a' },
   bgImage: '', bgDim: 60, bgBlur: 0,
   sections: [
-    { title: 'Jump back in', source: 'recent', view: 'spotlight', limit: 1 },
-    { title: 'On the shelf', source: 'installed', view: 'spines', limit: 0 },
-    { title: 'Favourites', source: 'favorites', view: 'row', limit: 12 },
-    { title: 'Not installed', source: 'uninstalled', view: 'covers', limit: 0 },
+    { title: 'Jump back in', source: 'recent', view: 'stage', limit: 12 },
+    { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 },
+    { title: 'Installed', source: 'installed', view: 'covers', limit: 0 },
   ],
   css: '',
 };
 
+// Built-in looks. They leave the home page alone, so they have no sections: that is what HOMES is for.
+const DARK_ON_LIGHT = { epic: '#4a4f58', manual: '#8a5a00' };
 const PRESETS = [
   BASE,
-  { name: 'Daylight', colors: { bg: '#dfe7ee', surface: '#ffffff', text: '#1c2745', accent: '#c4265e' },
-    storeColors: { epic: '#4a4f58', manual: '#c4265e' }, headFont: 'Segoe UI Variable Display', headStretch: 100, headWeight: 650, nav: 'top', radius: 14, cardSize: 180, hover: 'zoom',
-    sections: [{ title: 'Recently played', source: 'recent', view: 'row', limit: 10 }, { title: 'Everything you own', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Ledger', colors: { bg: '#23262e', surface: '#2e323c', text: '#e7e9ee', accent: '#86b6ff' },
-    headFont: 'Segoe UI', headStretch: 100, textSize: 14, radius: 0, navWidth: 190, contentPad: 24, storeMark: 'text',
-    sections: [{ title: 'Library', source: 'all', view: 'list', limit: 0 }] },
-  { name: 'Plum arcade', colors: { bg: '#2b1245', surface: '#421d66', text: '#fbeaff', accent: '#ff7ac8' },
-    headFont: 'Impact', headWeight: 400, headStretch: 100, nav: 'right', ratio: '1/1', cardSize: 200, radius: 22, titles: 'over', hover: 'glow',
-    sections: [{ title: 'Up next', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Most played', source: 'mostplayed', view: 'row', limit: 10 }, { title: 'Ready to play', source: 'installed', view: 'covers', limit: 0 }] },
-  { name: 'Pocket LCD', colors: { bg: '#c4cfa1', surface: '#b2bf8a', text: '#1c2710', accent: '#34451a' },
-    storeColors: Object.fromEntries(['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet', 'manual'].map((s, i) => [s, i % 2 ? '#5d6f35' : '#34451a'])),
-    headFont: 'Cascadia Mono', bodyFont: 'Cascadia Mono', headStretch: 100, headWeight: 700, textSize: 14, radius: 0, ratio: '1/1', cardSize: 140, gap: 14, hover: 'none', nav: 'top',
-    sections: [{ title: 'Continue', source: 'recent', view: 'row', limit: 8 }, { title: 'All games', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Blueprint', colors: { bg: '#163b82', surface: '#1f4a99', text: '#f2f6ff', accent: '#ffd84d' }, scene: 'contours', sceneColors: { a: '#2c5bb0', b: '#24509f', c: '#3a68b8' },
-    headFont: 'Cascadia Mono', headStretch: 100, headWeight: 400, radius: 2, storeMark: 'text',
-    sections: [{ title: 'Last session', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Index', source: 'all', view: 'list', limit: 0 }] },
-  { name: 'Billboard', colors: { bg: '#ffd200', surface: '#ffe676', text: '#14110a', accent: '#14110a' }, storeColors: { epic: '#4a4a4a', manual: '#14110a' },
-    headFont: 'Impact', headWeight: 400, headStretch: 100, ratio: '16/9', cardSize: 270, radius: 0, titles: 'over', hover: 'zoom', nav: 'right',
-    sections: [{ title: 'Now playing', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Everything', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Dune club', colors: { bg: '#5a2418', surface: '#743122', text: '#ffeadb', accent: '#ffc27a' }, scene: 'dunes', sceneColors: { a: '#6e2c1e', b: '#83402a', c: '#4a1c26' },
-    headFont: 'Sitka Heading', headStretch: 100, headWeight: 600, radius: 10, spineSize: 340 },
-  { name: 'High contrast', colors: { bg: '#000000', surface: '#000000', text: '#ffffff', accent: '#ffff00' }, headFont: 'Segoe UI', headStretch: 100, headWeight: 700, textSize: 18, radius: 0, storeMark: 'text', hover: 'glow', dimUninstalled: false,
-    sections: [{ title: 'Recently played', source: 'recent', view: 'list', limit: 5 }, { title: 'All games', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Clear water', colors: { bg: '#d3ebf3', surface: '#ffffff', text: '#0a2836', accent: '#005f80' }, scene: 'dunes', sceneColors: { a: '#a9dbe8', b: '#79c1da', c: '#f3d3a8' },
-    material: 'liquid', floating: true, glassTint: 48, glassBlur: 4, glassBend: 60, glassShine: 85, headFont: 'Segoe UI Variable Display', headStretch: 100, headWeight: 650, radius: 20, storeMark: 'none', hover: 'zoom', storeColors: { epic: '#4a4f58', manual: '#005f80' },
-    sections: [{ title: 'Jump back in', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }, { title: 'Not installed', source: 'uninstalled', view: 'row', limit: 0 }] },
-  { name: 'Deep current', colors: { bg: '#061a2e', surface: '#12395a', text: '#f0f8ff', accent: '#7fd6ff' }, scene: 'orbs', sceneColors: { a: '#0f5c8a', b: '#5a2f9e', c: '#0b716a' },
-    material: 'liquid', floating: true, glassTint: 34, glassBlur: 4, glassBend: 70, glassShine: 70, headFont: 'Segoe UI Variable Display', headStretch: 100, radius: 22, storeMark: 'none', hover: 'glow',
-    sections: [{ title: 'Jump back in', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Recently played', source: 'recent', view: 'row', limit: 12 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }] },
-  { name: 'Citrus soda', colors: { bg: '#ffdf85', surface: '#fff6dc', text: '#3a1500', accent: '#a8231b' }, scene: 'bands', sceneColors: { a: '#ffb84d', b: '#ff9c66', c: '#ffeeb0' }, storeColors: { epic: '#4a4f58', manual: '#a8231b' },
-    material: 'liquid', floating: true, glassTint: 58, glassBlur: 5, glassBend: 80, glassShine: 95, nav: 'top', headFont: 'Trebuchet MS', headStretch: 100, headWeight: 700, radius: 28, ratio: '1/1', cardSize: 190, titles: 'over', storeMark: 'none', hover: 'zoom',
-    sections: [{ title: 'Fresh', source: 'recent', view: 'row', limit: 10 }, { title: 'All games', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Rose quartz', colors: { bg: '#f8e1e8', surface: '#ffffff', text: '#431629', accent: '#9c164b' }, scene: 'aurora', sceneColors: { a: '#f2aec4', b: '#d3bdf0', c: '#ffcfb5' }, storeColors: { epic: '#5b5560', manual: '#9c164b' },
-    material: 'liquid', floating: true, glassTint: 56, glassBlur: 6, glassBend: 45, glassShine: 90, nav: 'top', headFont: 'Sitka Heading', headStretch: 100, radius: 18, storeMark: 'none',
-    sections: [{ title: 'Recently played', source: 'recent', view: 'row', limit: 10 }, { title: 'Collection', source: 'all', view: 'covers', limit: 0 }] },
-  { name: 'Midnight aurora', colors: { bg: '#0a1024', surface: '#1a2350', text: '#f0f4ff', accent: '#9cf0d0' }, scene: 'aurora', sceneColors: { a: '#146358', b: '#3b2f8f', c: '#7a2466' },
-    material: 'frosted', floating: true, glassTint: 40, glassBlur: 22, glassShine: 40, headFont: 'Segoe UI Variable Display', headStretch: 100, radius: 16 },
-  { name: 'Smoked', colors: { bg: '#1c1c20', surface: '#34343b', text: '#f4f1ec', accent: '#ffb46b' }, scene: 'contours', sceneColors: { a: '#4b4d57', b: '#3a3c45', c: '#5c4a3d' },
-    material: 'frosted', floating: true, glassTint: 50, glassBlur: 14, glassShine: 30, nav: 'right', radius: 8,
-    sections: [{ title: 'Recently played', source: 'recent', view: 'row', limit: 12 }, { title: 'On the shelf', source: 'installed', view: 'spines', limit: 0 }] },
-  { name: 'Sofa', colors: { bg: '#000000', surface: '#1d1d1f', text: '#ffffff', accent: '#ffffff' },
-    headStretch: 100, headWeight: 500, textSize: 20, nav: 'hidden', cardSize: 260, gap: 28, contentPad: 64, titles: 'none', storeMark: 'none', hover: 'zoom',
-    sections: [{ title: 'Continue', source: 'recent', view: 'row', limit: 12 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'row', limit: 0 }] },
+  { name: 'Whiteout', colors: { bg: '#ffffff', surface: '#f0f0ee', text: '#101113', accent: '#101113' }, storeColors: DARK_ON_LIGHT, nav: 'top', radius: 4, hover: 'zoom' },
+  { name: 'Red alert', colors: { bg: '#b3140f', surface: '#97100c', text: '#ffffff', accent: '#ffffff' }, scene: 'slash', sceneColors: { a: '#a3110d', b: '#8c0e0a', c: '#bd1a14' },
+    headFont: 'Archivo', headWeight: 800, headStretch: 122, radius: 12, corners: 'cut', titles: 'none', hover: 'zoom' },
+  { name: 'Blue room', colors: { bg: '#1230c4', surface: '#0e259c', text: '#ffffff', accent: '#ffe14a' },
+    headFont: 'Archivo', headWeight: 700, headStretch: 75, nav: 'right', ratio: '1/1', cardSize: 190, radius: 0, titles: 'below' },
+  { name: 'Concrete', colors: { bg: '#cfccc5', surface: '#e2e0da', text: '#17181a', accent: '#b23100' }, scene: 'slash', sceneColors: { a: '#c6c2ba', b: '#bbb7ae', c: '#d8d5ce' }, storeColors: DARK_ON_LIGHT,
+    headFont: 'Archivo', headWeight: 800, headStretch: 100, radius: 10, corners: 'cut', storeMark: 'text' },
+  { name: 'Pitch', colors: { bg: '#0b2a1c', surface: '#123a28', text: '#f0f7ee', accent: '#c9f26b' }, headWeight: 800, nav: 'top', ratio: '16/9', cardSize: 270, radius: 6, titles: 'over', hover: 'zoom' },
+  { name: 'Maximum contrast', colors: { bg: '#000000', surface: '#000000', text: '#ffffff', accent: '#ffff00' }, headFont: 'Segoe UI', textSize: 18, radius: 0, storeMark: 'text', hover: 'glow', dimUninstalled: false },
+  { name: 'Living room', colors: { bg: '#000000', surface: '#1c1d20', text: '#ffffff', accent: '#ffffff' }, textSize: 20, nav: 'hidden', cardSize: 260, gap: 28, contentPad: 64, radius: 10, titles: 'none', hover: 'zoom' },
+  { name: 'Blackout glass', colors: { bg: '#101216', surface: '#2a2e36', text: '#f6f7f9', accent: '#ffffff' }, scene: 'slash', sceneColors: { a: '#262b34', b: '#3a414d', c: '#1b1f26' },
+    material: 'liquid', floating: true, glassTint: 34, glassBend: 70, glassShine: 60, radius: 18 },
+  { name: 'Ice', colors: { bg: '#dcebf5', surface: '#ffffff', text: '#0b2233', accent: '#0a4f8f' }, scene: 'slash', sceneColors: { a: '#c3def0', b: '#a5cce6', c: '#eef7fc' }, storeColors: DARK_ON_LIGHT,
+    material: 'liquid', floating: true, nav: 'top', glassTint: 50, glassBend: 60, glassShine: 90, radius: 22, hover: 'zoom' },
+  { name: 'After hours', colors: { bg: '#1d0f26', surface: '#40203f', text: '#fff3ee', accent: '#ff9d7a' }, scene: 'mesh', sceneColors: { a: '#7a2a4a', b: '#3a2470', c: '#8a3f2c' },
+    material: 'frosted', floating: true, glassTint: 40, glassBlur: 22, glassShine: 35, radius: 16, hover: 'glow' },
+  { name: 'Deep sea', colors: { bg: '#04222b', surface: '#0c3f4a', text: '#eefbfa', accent: '#7fe6d6' }, scene: 'mesh', sceneColors: { a: '#0b5a63', b: '#0a3a6b', c: '#11665a' },
+    material: 'frosted', floating: true, glassTint: 42, glassBlur: 18, glassShine: 40, nav: 'right', radius: 14, ratio: '3/4', cardSize: 184, titles: 'over' },
+];
+
+// Ready-made home pages. Each works with every theme. `sketch` is the small drawing on its button: [x, y, width, height, strong?].
+const cells = (x, y, w, h, n, step, strong) => Array.from({ length: n }, (_, i) => [x + i * step, y, w, h, strong]);
+const HOMES = [
+  { name: 'Stage', about: 'One game up front. Move along the strip to change it.', sections: BASE.sections,
+    sketch: [[4, 4, 92, 30, 0], [8, 22, 30, 7, 1], [76, 8, 15, 22, 1], ...cells(4, 38, 9, 9, 9, 10.4, 0), ...cells(4, 51, 13, 9, 6, 15.8, 0)] },
+  { name: 'Cinema', about: 'A wide banner over scrolling rows.', sections: [
+    { title: 'Continue playing', source: 'recent', view: 'spotlight', limit: 1 }, { title: 'Recently played', source: 'recent', view: 'row', limit: 20 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 },
+    { title: 'Most played', source: 'mostplayed', view: 'row', limit: 20 }, { title: 'Not installed', source: 'uninstalled', view: 'row', limit: 0 }],
+    sketch: [[4, 4, 92, 24, 1], ...cells(4, 32, 13, 12, 6, 15.8, 0), ...cells(4, 48, 13, 12, 6, 15.8, 0)] },
+  { name: 'Mosaic', about: 'Big and small tiles for what you play most lately.', sections: [
+    { title: 'Lately', source: 'recent', view: 'mosaic', limit: 9 }, { title: 'Favourites', source: 'favorites', view: 'row', limit: 20 }, { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
+    sketch: [[4, 4, 38, 38, 1], [45, 4, 16, 17, 0], [45, 25, 16, 17, 0], [64, 4, 16, 38, 1], [83, 4, 13, 17, 0], [83, 25, 13, 17, 0], ...cells(4, 46, 16, 14, 5, 19, 0)] },
+  { name: 'Dashboard', about: 'Your totals, a chart of your hours, then your games.', sections: [
+    { title: 'Your library', source: 'all', view: 'stats', limit: 0 }, { title: 'Most played', source: 'mostplayed', view: 'chart', limit: 8, size: 'half' }, { title: 'Recently played', source: 'recent', view: 'list', limit: 8, size: 'half' },
+    { title: 'Installed', source: 'installed', view: 'covers', limit: 0 }],
+    sketch: [...cells(4, 4, 20, 12, 4, 24, 1), [4, 21, 40, 4, 1], [4, 28, 30, 4, 1], [4, 35, 18, 4, 1], [4, 42, 11, 4, 1], ...[21, 28, 35, 42].map((y) => [52, y, 44, 4, 0]), ...cells(4, 51, 13, 9, 6, 15.8, 0)] },
+  { name: 'Gallery', about: 'Every cover, nothing else.', sections: [{ title: 'All games', source: 'all', view: 'covers', limit: 0 }],
+    sketch: [4, 23.5, 43].flatMap((y) => cells(4, y, 13, 17, 6, 15.8, 0)) },
+  { name: 'Index', about: 'A plain list, quickest to scan.', sections: [{ title: 'Recently played', source: 'recent', view: 'list', limit: 5 }, { title: 'All games', source: 'all', view: 'list', limit: 0 }],
+    sketch: [5, 14, 23, 32, 41, 50].flatMap((y) => [[4, y, 7, 6, 1], [15, y + 1, 48, 4, 0], [78, y + 1, 18, 4, 0]]) },
 ];
 
 const CHOICES = {
@@ -78,11 +76,13 @@ const CHOICES = {
   hover: { lift: 'Lift', zoom: 'Zoom', glow: 'Glow', none: 'None' },
   click: { details: 'Shows details', play: 'Starts it' },
   material: { solid: 'Solid', frosted: 'Frosted glass', liquid: 'Liquid glass' },
-  scene: { none: 'Plain', aurora: 'Aurora', orbs: 'Orbs', dunes: 'Dunes', bands: 'Bands', contours: 'Contours' },
-  view: { spotlight: 'Spotlight', row: 'Scrolling row', covers: 'Cover grid', spines: 'Spines', list: 'List' },
+  scene: { none: 'Plain', aurora: 'Aurora', orbs: 'Orbs', dunes: 'Dunes', bands: 'Bands', contours: 'Contours', slash: 'Slash', mesh: 'Glow' },
+  corners: { round: 'Rounded', cut: 'Cut off' },
+  view: { stage: 'Stage', spotlight: 'Banner', mosaic: 'Mosaic', row: 'Scrolling row', covers: 'Cover grid', list: 'List', chart: 'Hours chart', stats: 'Totals' },
+  size: { full: 'Full width', half: 'Half width' },
 };
 const RANGES = {
-  navWidth: [150, 340], cardSize: [90, 420], gap: [0, 60], radius: [0, 40], spineSize: [180, 480], contentPad: [8, 120], contentMax: [0, 2400],
+  navWidth: [150, 340], cardSize: [90, 420], gap: [0, 60], radius: [0, 40], contentPad: [8, 120], contentMax: [0, 2400],
   textSize: [12, 24], headWeight: [300, 900], headStretch: [75, 125], bgDim: [0, 95], bgBlur: [0, 40], glassTint: [5, 95], glassBlur: [0, 40], glassBend: [0, 100], glassShine: [0, 100],
 };
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -100,16 +100,38 @@ function normalizeTheme(t) {
   out.name = out.name.slice(0, 60) || 'Untitled';
   for (const g of ['colors', 'storeColors', 'sceneColors']) for (const k in out[g]) if (HEX.test(t[g]?.[k])) out[g][k] = t[g][k];
   for (const k in RANGES) if (Number.isFinite(t[k])) out[k] = clamp(t[k], RANGES[k]);
-  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
+  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
   for (const k of ['dimUninstalled', 'floating']) if (typeof t[k] === 'boolean') out[k] = t[k];
   if (typeof t.bgImage === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(t.bgImage)) out.bgImage = t.bgImage;
   if (Array.isArray(t.sections)) {
     out.sections = t.sections.slice(0, 30).filter((s) => s && typeof s === 'object').map((s) => ({
-      title: String(s.title ?? '').slice(0, 80), source: String(s.source ?? 'all').slice(0, 60),
+      // The shelf of spines is gone. Themes saved with one get a cover grid in its place.
+      title: s.view === 'spines' && s.title === 'On the shelf' ? 'Installed' : String(s.title ?? '').slice(0, 80), source: String(s.source ?? 'all').slice(0, 60),
       view: Object.hasOwn(CHOICES.view, s.view) ? s.view : 'covers', limit: clamp(Number(s.limit) || 0, [0, 500]),
+      ...(s.size === 'half' ? { size: 'half' } : {}),
     }));
   }
   return out;
+}
+
+const hashOf = (s) => { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.codePointAt(0), 16777619); return x >>> 0; };
+// The built-in themes were replaced in version 0.6. These are fingerprints of the old ones as they were saved to disk.
+const LOOK = 2;
+const RETIRED = new Set([3417355237, 3418571884, 2943582433, 2460921495, 2848389933, 2336058814, 3283086286, 175931661, 2501016399, 6044729, 790490870, 471633868, 306664235, 3313660417, 1839872986, 2547790878]);
+/** Reads saved look settings. Coming from before 0.6, an old built-in theme gives way to the new
+    default, a saved theme stays in use, and unsaved changes are kept under Yours. */
+function loadLook(raw) {
+  const saved = (Array.isArray(raw?.saved) ? raw.saved : []).map(normalizeTheme);
+  if (!raw?.theme) return { v: LOOK, theme: clone(BASE), saved };
+  const theme = normalizeTheme(raw.theme), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (raw.v >= LOOK || saved.some((t) => same(t, theme))) return { v: LOOK, theme, saved };
+  if (!RETIRED.has(hashOf(JSON.stringify(raw.theme)))) {
+    const taken = new Set([...PRESETS, ...saved].map((t) => t.name.toLowerCase()));
+    let name = `${theme.name.slice(0, 40)} (my changes)`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${theme.name.slice(0, 40)} (my changes ${n})`;
+    saved.push({ ...theme, name });
+  }
+  return { v: LOOK, theme: clone(BASE), saved };
 }
 
 const lum = (hex) => {
@@ -125,11 +147,12 @@ function applyTheme(t) {
   for (const k in t.colors) set(k, t.colors[k]);
   set('on-accent', inkOn(t.colors.accent));
   for (const k in t.storeColors) { set(`store-${k}`, t.storeColors[k]); }
-  set('head-font', fontStack(t.headFont, 'Bahnschrift, "Roboto", "Segoe UI", sans-serif'));
+  set('head-font', fontStack(t.headFont, '"Segoe UI", "Open Sans", sans-serif'));
   set('body-font', fontStack(t.bodyFont, '"Segoe UI", "Open Sans", system-ui, sans-serif'));
   set('head-weight', t.headWeight); set('head-stretch', `${t.headStretch}%`);
   r.style.fontSize = `${t.textSize}px`;
-  for (const [k, v] of Object.entries({ 'nav-width': t.navWidth, card: t.cardSize, gap: t.gap, radius: t.radius, spine: t.spineSize, pad: t.contentPad, blur: t.bgBlur })) set(k, `${v}px`);
+  for (const [k, v] of Object.entries({ 'nav-width': t.navWidth, card: t.cardSize, gap: t.gap, radius: t.radius, pad: t.contentPad, blur: t.bgBlur })) set(k, `${v}px`);
+  set('corner', t.corners === 'cut' ? 'bevel' : 'round');
   set('ratio', t.ratio.replace('/', ' / '));
   set('content-max', t.contentMax >= 400 ? `${t.contentMax}px` : 'none');
   set('dim', `${t.bgDim}%`);
@@ -140,4 +163,4 @@ function applyTheme(t) {
   document.getElementById('custom-css').textContent = t.css;
   dressAll(t);
 }
-if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, normalizeTheme, contrast, textContrast, inkOn };
+if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn };

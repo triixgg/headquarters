@@ -18,7 +18,7 @@ const EXE = /\.(exe|lnk|bat|cmd|url)$/i;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'cover', privileges: { standard: true, secure: true } }]);
 
-const ICON = path.join(__dirname, '..', 'ui', 'icon.png');
+const ICON = path.join(__dirname, '..', 'ui', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 // The app used to be called Spindle. Keep using that data folder if it's there, so
 // games, themes, hours and the encrypted Steam key all carry over untouched.
@@ -46,7 +46,7 @@ function start() {
 
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 720, minHeight: 520, ...db.data.bounds,
-    backgroundColor: '#17302f', title: 'Headquarters', icon: ICON, show: false,
+    backgroundColor: '#0c0d0f', title: 'Headquarters', icon: ICON, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());

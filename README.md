@@ -39,6 +39,10 @@ The store apps still need to be installed, because they check that you own the g
 
 Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
 
+## Look
+
+Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape. **Home page style** changes what the home page shows: Stage, Cinema, Mosaic, Dashboard, Gallery or Index. Any theme works with any home page, and you can edit both and save the result under your own name.
+
 ## Keys
 
 | Key | Does |
@@ -58,8 +62,9 @@ Covers come from files the stores keep on your PC, then from the store's image s
 - `src/tracker.js`: times running games
 - `src/art.js`: finds covers online
 - `src/main.js`: window, launching, covers, saved data
-- `ui/theme.js`: theme format, presets, validation
+- `ui/theme.js`: theme format, built-in themes and home pages, validation
+- `ui/logo.js`: the logo and the word next to it. `ui/icon.ico` is the app icon.
 - `ui/glass.js`: painted backgrounds and the liquid glass lens
 - `ui/app.js`, `ui/style.css`: the interface
 
-`npm test` runs the tests. Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.
+`npm test` runs the tests. The bundled fonts, Montserrat and Archivo, are under the SIL Open Font License (`ui/fonts/LICENSE.txt`). Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.

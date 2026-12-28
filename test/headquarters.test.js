@@ -5,7 +5,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { parseVdf } = require('../src/vdf');
 const { scanAll, splitArgs } = require('../src/scanners');
 const { EMPTY, SCRIPT } = require('../src/probe');
-const { BASE, PRESETS, normalizeTheme, textContrast } = require('../ui/theme');
+const { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, textContrast } = require('../ui/theme');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'headquarters-'));
 const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
@@ -80,6 +80,24 @@ test('themes: presets are readable and imports are made safe', () => {
   const t = normalizeTheme({ colors: { bg: 'url(x)' }, cardSize: 9e9, nav: '__proto__', bgImage: 'https://evil/x.png', sections: [null, { view: 'nope', limit: -4 }] });
   assert.equal(t.colors.bg, BASE.colors.bg); assert.equal(t.cardSize, 420); assert.equal(t.nav, 'left'); assert.equal(t.bgImage, '');
   assert.deepEqual(t.sections, [{ title: '', source: 'all', view: 'covers', limit: 0 }]);
+});
+
+test('home pages use views that exist, and none is a shelf', () => {
+  assert.ok(!('spines' in CHOICES.view));
+  for (const o of HOMES) assert.deepEqual(normalizeTheme({ sections: o.sections }).sections, o.sections, o.name);
+  assert.equal(normalizeTheme({ corners: 'x' }).corners, 'round'); assert.equal(normalizeTheme({ corners: 'cut' }).corners, 'cut');
+});
+
+test('looks saved before 0.6 carry over', () => {
+  const mine = { ...normalizeTheme({ name: 'Mine', colors: { bg: '#101010' } }), spineSize: 300, sections: [{ title: 'On the shelf', source: 'installed', view: 'spines', limit: 0 }, { title: 'Faves', source: 'favorites', view: 'row', limit: 3 }] };
+  delete mine.corners;
+  const used = loadLook({ theme: mine, saved: [mine] });
+  assert.equal(used.theme.name, 'Mine', 'a saved theme stays in use'); assert.equal(used.saved.length, 1);
+  assert.deepEqual(used.theme.sections, [{ title: 'Installed', source: 'installed', view: 'covers', limit: 0 }, { title: 'Faves', source: 'favorites', view: 'row', limit: 3 }]);
+  const edited = loadLook({ theme: { ...mine, colors: { ...mine.colors, bg: '#202020' } }, saved: [mine] });
+  assert.equal(edited.theme.name, BASE.name); assert.deepEqual(edited.saved.map((t) => t.name), ['Mine', 'Mine (my changes)']); assert.equal(edited.saved[1].colors.bg, '#202020');
+  assert.deepEqual(loadLook(JSON.parse(JSON.stringify(edited))), edited, 'only happens once');
+  assert.equal(loadLook(null).theme.name, BASE.name);
 });
 
 test('main process: scan, edit, launch and add a game (Electron stubbed)', async () => {
