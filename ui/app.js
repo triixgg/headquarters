@@ -468,8 +468,13 @@ function customizePanel() {
     return h('label', { class: 'opt' }, h('span', {}, label, ' ', out), h('input', { type: 'range', min: String(RANGES[k][0]), max: String(RANGES[k][1]), value: String(t[k]), oninput: (e) => { out.textContent = show(+e.target.value); edit(k, (x) => { x[k] = +e.target.value; }, false); } }));
   };
   const select = (val, choices, fn) => h('select', { class: 'field', onchange: (e) => fn(e.target.value) }, Object.entries(choices).map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
-  const choice = (k, label) => opt(label, select(t[k], CHOICES[k], (v) => edit(k, (x) => { x[k] = v; })));
+  const choice = (k, label) => opt(label, select(t[k], CHOICES[k], (v) => { edit(k, (x) => { x[k] = v; }); if (['material', 'shell', 'behind', 'scene'].includes(k)) renderPanel(); }));
   const font = (k, label) => opt(label, h('input', { class: 'field', value: t[k], list: 'fonts', onchange: (e) => edit(k, (x) => { x[k] = e.target.value || BASE[k]; }) }));
+  // Shows the tint really in use. Moving it by hand always counts, so it switches the automatic tint off.
+  const deskTint = () => {
+    const now = deskTintFor(t, deskLight), out = h('output', {}, `${now}%`);
+    return h('label', { class: 'opt' }, h('span', {}, 'Tint ', out), h('input', { type: 'range', min: '0', max: '90', value: String(now), oninput: (e) => { out.textContent = `${e.target.value}%`; $('#desk-auto').checked = false; edit('deskTint', (x) => { x.deskTint = +e.target.value; x.deskAuto = false; }, false); } }));
+  };
   const group = (title, open, ...c) => h('details', { 'data-k': title, open }, h('summary', {}, title), h('div', {}, ...c));
   const btn = (label, fn, p = {}) => h('button', { class: 'btn', type: 'button', onclick: fn, ...p }, label);
   const warn = h('p', { class: 'warn', hidden: true });
@@ -542,12 +547,12 @@ function customizePanel() {
         ui.saved.some((x) => x.name === t.name) ? btn('Delete saved theme', () => { ui.saved = ui.saved.filter((x) => x.name !== t.name); saveUi(); renderPanel(); }) : null)),
     group('Home page style', true, h('div', { class: 'presets' }, HOMES.map(homeButton)), h('p', { class: 'muted', style: { margin: 0 } }, 'These work with any theme.')),
     group('Home page sections', false, ...sections, h('div', { class: 'btns' }, btn('Add section', () => { edit(`add${Math.random()}`, (x) => x.sections.push({ title: 'New section', source: 'all', view: 'covers', limit: 12 })); renderPanel(); }))),
-    group('Glass', false, clear ? [range('deskTint', 'Tint', '%'), range('deskBlur', 'Blur', 'px', (v) => (v ? `${v}px` : 'Clear')),
-        opt('Keep text readable', h('input', { type: 'checkbox', checked: t.deskAuto, onchange: (e) => edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }) })),
+    group('Glass', false, clear ? [deskTint(), range('deskBlur', 'Blur', 'px', (v) => (v ? `${v}px` : 'Clear')),
+        opt('Keep text readable', h('input', { id: 'desk-auto', type: 'checkbox', checked: t.deskAuto, onchange: (e) => { edit('deskAuto', (x) => { x.deskAuto = e.target.checked; }); renderPanel(); } })),
         h('p', { class: 'muted', style: { margin: 0 } }, 'These cover everything see-through: the menu, the top bar and the edges. Clear shows whatever is behind the window. With blur on you see your wallpaper, because Windows only lets an app blur that.')] : null,
-      choice('material', clear ? 'Panels' : 'Surface'), clear && t.material === 'solid' ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], range('glassBend', 'Edge bend', '%'), range('glassShine', 'Shine', '%'),
+      choice('material', clear ? 'Panels' : 'Surface'), t.material === 'solid' && (clear || t.shell === 'open' || t.scene === 'none' || t.bgImage) ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], t.material === 'liquid' ? range('glassBend', 'Edge bend', '%') : null, t.material === 'solid' ? null : range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'Edge bend needs Liquid glass. Glass shows best over a painted background or a picture. If scrolling stutters, use Frosted or Solid.')),
+      h('p', { class: 'muted', style: { margin: 0 } }, t.material === 'solid' ? 'Choose Frosted or Liquid glass to see through panels and pop-ups as well.' : 'If scrolling stutters, use Frosted or Solid.')),
     group('Colours', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
     group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? choice('behind', 'Behind the menu') : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
