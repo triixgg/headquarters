@@ -41,6 +41,10 @@ The Hours per day chart starts on the day you first run version 0.7, because sto
 
 Covers come from files the stores keep on your PC, then from the store's image servers. If a game has none, Headquarters asks Epic's catalogue and then searches Steam for the exact title. Those requests contain only the game's ID or name.
 
+## See-through menu
+
+The window is see-through behind the menu, so your desktop shows there. In Customize, Layout: **Desktop tint** sets how clear it is, **Keep text readable** adds tint when your wallpaper needs it, and **Behind the menu** switches to the theme's own wallpaper. Windows doesn't offer keyboard or edge snapping for see-through windows.
+
 ## Folders and genres
 
 **Folders** are yours: press + next to Folders in the menu, name it and tick the games. You can also drag a game onto a folder, and right-click a folder to rename or delete it. A game can be in several folders.
@@ -79,4 +83,4 @@ Open Customize (Ctrl+,). **Themes** change colours, fonts, menu and cover shape.
 - `ui/glass.js`: painted backgrounds and the liquid glass lens
 - `ui/app.js`, `ui/style.css`: the interface
 
-`npm test` runs the tests. The bundled fonts, Montserrat and Archivo, are under the SIL Open Font License (`ui/fonts/LICENSE.txt`). Icons are from Lucide (`ui/icons-LICENSE.txt`) and Simple Icons (CC0); store marks belong to their owners. Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.
+`npm test` runs the tests. `tools/look.js` uses the app with a mouse on a Windows desktop and photographs it; GitHub runs it for `claude/` branches. The bundled fonts, Montserrat and Archivo, are under the SIL Open Font License (`ui/fonts/LICENSE.txt`). Icons are from Lucide (`ui/icons-LICENSE.txt`) and Simple Icons (CC0); store marks belong to their owners. Your data is in `%APPDATA%\Headquarters\headquarters.json`, or `%APPDATA%\Spindle\spindle.json` if you used the app under its old name.

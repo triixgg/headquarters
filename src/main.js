@@ -91,15 +91,10 @@ function start() {
   });
   win.on('session-end', () => { quitting = true; });
   if (process.platform === 'win32') {
-    // See-through windows don't maximise by themselves when their title strip is double-clicked, and Windows doesn't
-    // report the clicks. It does report each press as a very short move, so two of those in a row mean a double click.
-    let last = 0;
-    win.hookWindowMessage(0x0232, () => { // WM_EXITSIZEMOVE
-      const now = Date.now(), b = win.getBounds(), p = screen.getCursorScreenPoint(), onStrip = p.y >= b.y + 4 && p.y < b.y + STRIP && p.x > b.x + 4 && p.x < b.x + b.width - 4;
-      if (!onStrip || win.isFullScreen()) { last = 0; return; }
-      if (now - last > 500) { last = now; return; }
-      last = 0;
-      setTimeout(() => { if (win.isDestroyed()) return; if (frame().max) win.unmaximize(); else win.maximize(); }, 50);
+    // Double-clicking the title strip: Windows asks for this (WM_SYSCOMMAND) but won't do it itself for a see-through window.
+    win.hookWindowMessage(0x0112, (w) => {
+      if (![0xf032, 0xf122].includes(w.readUInt32LE(0) & 0xffff) || win.isFullScreen()) return;
+      setTimeout(() => { if (win.isDestroyed()) return; if (frame().max) win.unmaximize(); else win.maximize(); }, 0);
     });
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
