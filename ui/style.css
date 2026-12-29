@@ -395,6 +395,7 @@ body:is([data-behind=desktop],[data-bg=photo]) #nav{text-shadow:0 0 2px var(--ha
 body #nav button:is([aria-current],.update){text-shadow:none}
 body:is([data-behind=desktop],[data-bg=photo]) #nav :is(button:not([aria-current]) .icon,.word){filter:drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 4px var(--halo))}
 body:is([data-behind=desktop],[data-bg=photo]) #nav button.me{background:color-mix(in srgb,var(--halo) 45%,transparent)}
+::placeholder{color:var(--muted);opacity:1}
 /* text colors picked by the user */
 body{--logo:var(--text)}.tile-logo{color:var(--logo)}
 h1,h2,h3{color:var(--head-text,inherit)}
