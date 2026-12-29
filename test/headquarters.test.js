@@ -237,16 +237,18 @@ test('backgrounds: any picture, GIF or video is copied unchanged and served, and
   b.prune(dir, { theme: {}, saved: [{ bgImage: gif }] }); assert.deepEqual(fs.readdirSync(dir), [gif.slice(11)]);
 });
 
-test('item shop: real answer shape is tidied, saved, and survives the service being away', async () => {
+test('item shop: Festival items are left out; the rest of the real answer shape is tidied, saved, and survives the service being away', async () => {
   const { itemShop } = require('../src/shop'), dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'shop-')), 'shop');
   const br = { name: 'Test Skin', type: { displayValue: 'Outfit' }, rarity: { displayValue: 'Rare' }, images: { icon: 'https://evil.example/x.png', smallIcon: 'https://fortnite-api.com/s.png' } };
   const e = (o) => ({ regularPrice: 800, finalPrice: 800, offerId: JSON.stringify(o).length + 'v2', layout: { id: 'A', name: 'Late', index: 9 }, layoutId: 'A.98', sortPriority: -1, tileSize: 'Size_1_x_1', inDate: '2026-12-27T00:00:00Z', outDate: '2026-12-30T23:59:59.999Z', colors: { color1: '2da99bff', color2: 'red;}' }, ...o });
   const answer = { status: 200, data: { date: '2026-12-29T00:00:00Z', entries: [e({ brItems: [br] }), e({ layoutId: 'A.99', bundle: { name: 'Big Bundle', image: 'https://fortnite-api.com/b.png' }, regularPrice: 2600, finalPrice: 1800, banner: { value: '800 V-Bucks Off' }, brItems: [br, br], tileSize: 'Size_2_x_1' }),
-    e({ layout: { id: 'B', name: 'Early', index: 1 }, layoutId: 'B.99', tracks: [{ title: 'Song', artist: 'Someone', albumArt: 'https://cdn.fortnite-api.com/t.jpg' }] }), e({ layout: null, layoutId: 'alc.0', brItems: [br] }), e({ brItems: null, devName: '' }), null].filter(Boolean) } };
+    e({ layout: { id: 'B', name: 'Early', index: 1 }, layoutId: 'B.99', brItems: [{ ...br, name: 'Wave', type: { displayValue: 'Emote' } }] }),
+    e({ tracks: [{ title: 'Song', artist: 'Someone' }] }), e({ instruments: [{ name: 'Drums', type: { displayValue: 'Drum Kit' } }] }), e({ brItems: [{ ...br, name: 'Guitar Axe', type: { displayValue: 'Pickaxe' } }], instruments: [{ name: 'Guitar', type: { displayValue: 'Guitar' } }] }),
+    e({ layoutId: 'A.97', bundle: { name: 'Band Bundle' }, brItems: [br], instruments: [{ name: 'Bass', type: { displayValue: 'Bass' } }] }), e({ layout: null, layoutId: 'alc.0', brItems: [br] }), e({ brItems: null, devName: '' }), null].filter(Boolean) } };
   let clock = Date.parse('2026-12-29T10:00:00Z'), up = true; const asked = [];
   const fetch = async (u) => { asked.push(u); if (!up) throw new Error('offline'); return u.endsWith('/v2/shop') ? { ok: true, json: async () => answer } : { ok: true, arrayBuffer: async () => Uint8Array.from([0xff, 0xd8, 1]).buffer }; };
   const shop = itemShop({ dir, fetch, now: () => clock }), got = await shop.get();
-  assert.deepEqual(got.sections.map((s) => [s.name, s.offers.map((o) => o.name)]), [['Early', ['Song']], ['Late', ['Big Bundle', 'Test Skin']], ['More items', ['Test Skin']]]);
+  assert.deepEqual(got.sections.map((s) => [s.name, s.offers.map((o) => o.name)]), [['Early', ['Wave']], ['Late', ['Big Bundle', 'Test Skin', 'Band Bundle']], ['More items', ['Test Skin']]]);
   const [big, skin] = got.sections[1].offers; assert.deepEqual([big.kind, big.was, big.price, big.wide, big.note, big.items.length], ['Bundle', 2600, 1800, true, '800 V-Bucks Off', 2]);
   assert.equal(skin.image, null, 'pictures only come from known places'); assert.deepEqual(skin.colors, ['#2da99b']);
   assert.ok(got.today && !got.old); await shop.get(); assert.equal(asked.length, 1, 'not asked again within minutes');

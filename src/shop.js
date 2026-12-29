@@ -15,23 +15,32 @@ function contents(e) {
   const out = [];
   for (const [k, kind] of Object.entries(PARTS)) for (const x of Array.isArray(e[k]) ? e[k] : []) {
     const i = x.images || {};
-    out.push({ name: str(x.name || x.title), by: str(x.artist), type: str(x.type?.displayValue) || kind || 'Item', group: kind, rarity: str(x.rarity?.displayValue), about: str(x.description, 400), since: str(x.introduction?.text), image: picture(x.albumArt || i.featured || i.icon || i.large || i.smallIcon || i.small) });
+    out.push({ name: str(x.name || x.title), type: str(x.type?.displayValue) || kind || 'Item', group: kind, rarity: str(x.rarity?.displayValue), about: str(x.description, 400), since: str(x.introduction?.text), image: picture(x.albumArt || i.featured || i.icon || i.large || i.smallIcon || i.small) });
   }
   return out.filter((x) => x.name);
+}
+/** Fortnite Festival things are left out: Jam Tracks and instruments, also when an instrument is listed as the pickaxe or
+ *  back bling that comes with it. A bundle stays when it has something else in it, such as an outfit. */
+const FESTIVAL = /guitar|\bbass\b|drum|keytar|keyboard|microphone|\bmic\b|jam track/i;
+function festival(e, items) {
+  const music = (x) => ['Jam Track', 'Instrument'].includes(x.group) || FESTIVAL.test(x.type);
+  if (!items.some(music)) return false;
+  return !e.bundle || items.every((x) => music(x) || ['Pickaxe', 'Back Bling'].includes(x.type));
 }
 /** The service's answer, cut down to what the page shows. Anything malformed is left out. */
 function tidy(data) {
   const sections = new Map();
   for (const e of Array.isArray(data?.entries) ? data.entries : []) {
     const items = contents(e), first = items[0], bundle = str(e.bundle?.name);
-    const name = bundle || (first?.by ? `${first.name}` : first?.name) || str(/\d+ x (.+?)(?:,| for )/.exec(e.devName)?.[1]);
+    const name = bundle || first?.name || str(/\d+ x (.+?)(?:,| for )/.exec(e.devName)?.[1]);
+    if (festival(e, items)) continue;
     if (!name || !Number.isFinite(e.finalPrice)) continue;
     const [, id, row] = /^(.*?)(?:\.(\d+))?$/.exec(String(e.layoutId || '')), key = e.layout?.id || id || 'other';
     if (!sections.has(key)) sections.set(key, { name: str(e.layout?.name) || 'More items', about: str(e.layout?.category), at: Number.isFinite(e.layout?.index) ? e.layout.index : 1e6, offers: [] });
     const colors = ['color1', 'color2', 'color3'].map((k) => e.colors?.[k]).filter((c) => /^[0-9a-f]{8}$/i.test(c || '')).map((c) => `#${c.slice(0, 6)}`);
     sections.get(key).offers.push({
-      id: String(e.offerId || `${key}:${name}`), name, by: bundle ? '' : first?.by || '', kind: bundle ? 'Bundle' : first?.group || first?.type || 'Item', items, colors,
-      image: picture(e.newDisplayAsset?.renderImages?.[0]?.image) || picture(e.bundle?.image) || first?.image || null, art: !!first?.by && !bundle,
+      id: String(e.offerId || `${key}:${name}`), name, kind: bundle ? 'Bundle' : first?.group || first?.type || 'Item', items, colors,
+      image: picture(e.newDisplayAsset?.renderImages?.[0]?.image) || picture(e.bundle?.image) || first?.image || null,
       price: e.finalPrice, was: e.regularPrice > e.finalPrice ? e.regularPrice : null, note: str(e.banner?.value, 60),
       wide: /^Size_[2-9]/.test(e.tileSize || ''), gift: !!e.giftable, from: Date.parse(e.inDate) || 0, until: Date.parse(e.outDate) || 0, order: [Number(row) || 0, Number(e.sortPriority) || 0],
     });

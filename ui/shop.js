@@ -24,7 +24,7 @@ async function loadShop(force = false) {
 
 function offerPicture(o) {
   const [a = '#3a4256', b = '#1a1e2a'] = o.colors;
-  const box = h('span', { class: `pic${o.art ? ' art' : ''}`, style: { background: `radial-gradient(circle at 50% 35%, ${a}, ${b} 90%)` } });
+  const box = h('span', { class: 'pic', style: { background: `radial-gradient(circle at 50% 35%, ${a}, ${b} 90%)` } });
   if (o.image) box.append(h('img', { src: shopPic(o.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }));
   return box;
 }
@@ -32,16 +32,16 @@ function offerTile(o) {
   const tag = o.note || (o.until && o.until <= nextShop() ? 'Last day' : o.from >= nextShop() - 864e5 ? 'New today' : '');
   return h('button', { type: 'button', class: `offer nav-item${o.wide ? ' wide' : ''}`, 'data-id': `offer:${o.id}`, title: o.name, onclick: () => openOffer(o) },
     offerPicture(o), tag ? h('span', { class: `flag${o.was ? ' sale' : ''}` }, tag) : null,
-    h('span', { class: 'say' }, h('span', { class: 'name' }, o.name), h('small', {}, o.by || o.kind), price(o)));
+    h('span', { class: 'say' }, h('span', { class: 'name' }, o.name), h('small', {}, o.kind), price(o)));
 }
-/** Long sections, such as Jam Tracks, start folded. */
+/** Long sections start folded. */
 const FEW = 24;
 function shopBody() {
   const d = shop.data;
   if (!d) return h('div', { class: 'empty', role: 'status' }, h('h2', { style: { color: 'var(--text)' } }, shop.error ? 'The shop didn’t load' : 'Opening the item shop'), h('p', {}, shop.error || 'Getting today’s items…'), shop.error ? h('button', { class: 'btn', type: 'button', onclick: () => loadShop(true) }, 'Try again') : null);
   const words = state.q.toLowerCase().split(/\s+/).filter(Boolean), key = JSON.stringify([d.at, d.old, d.today, shop.kind, words, [...shop.all]]);
   if (shop.body && shop.key === key) return shop.body; // the same tiles again, so pictures don't flash
-  const fits = (s, o) => (!shop.kind || o.kind === shop.kind) && words.every((w) => `${o.name} ${o.by} ${o.kind} ${s.name} ${o.items.map((i) => `${i.name} ${i.type}`).join(' ')}`.toLowerCase().includes(w));
+  const fits = (s, o) => (!shop.kind || o.kind === shop.kind) && words.every((w) => `${o.name} ${o.kind} ${s.name} ${o.items.map((i) => `${i.name} ${i.type}`).join(' ')}`.toLowerCase().includes(w));
   const found = d.sections.map((s, i) => ({ ...s, id: `shop-${i}`, offers: s.offers.filter((o) => fits(s, o)) })).filter((s) => s.offers.length);
   shop.key = key;
   shop.body = h('div', { class: 'shop' },
@@ -59,13 +59,13 @@ const shopNote = () => { const d = shop.data; return d.old ? `Saved copy from ${
 
 function openOffer(o) {
   const d = $('#details'), game = state.games.find((g) => g.name === 'Fortnite' && g.installed), i = o.items[0];
-  const facts = [o.by, o.kind, o.items.length === 1 && i.rarity ? i.rarity : ''].filter(Boolean).join(', ');
+  const facts = [o.kind, o.items.length === 1 && i.rarity ? i.rarity : ''].filter(Boolean).join(', ');
   d.replaceChildren(h('div', { class: 'det offer-det' }, h('div', {}, offerPicture(o)),
     h('div', {}, h('h2', {}, o.name), h('p', { class: 'muted' }, facts), h('p', { class: 'cost' }, price(o), o.note ? h('span', { class: 'flag' }, o.note) : null),
       o.items.length === 1 && i.about ? h('p', {}, i.about) : null,
       h('p', { class: 'muted' }, [o.until > Date.now() ? `Leaves the shop in ${until(o.until)}.` : '', o.gift ? 'Can be gifted.' : '', o.items.length === 1 ? i.since : ''].filter(Boolean).join(' ')),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn main nav-item', onclick: () => call('openShop') }, 'Buy on fortnite.com'), game ? h('button', { type: 'button', class: 'btn nav-item', onclick: () => { d.close(); start(game); } }, 'Play Fortnite') : null, h('button', { type: 'button', class: 'btn nav-item', onclick: () => d.close() }, 'Close')),
-      o.items.length > 1 ? h('ul', { class: 'inside' }, o.items.map((x) => h('li', {}, x.image ? h('img', { src: shopPic(x.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : h('i'), h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, [x.type, x.rarity].filter(Boolean).join(', ')))))) : null));
+      o.items.length > 1 ? h('ul', { class: 'inside' }, o.items.map((x) => h('li', {}, x.image ? h('img', { src: shopPic(x.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : h('i'), h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, [x.type, x.rarity].filter(Boolean).join(', ')))))) : null)));
   d.scrollTop = 0;
   if (!d.open) d.showModal();
   dressAll();
