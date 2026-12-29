@@ -39,13 +39,13 @@ const FEW = 24;
 function shopBody() {
   const d = shop.data;
   if (!d) return h('div', { class: 'empty', role: 'status' }, h('h2', { style: { color: 'var(--text)' } }, shop.error ? 'The shop didn’t load' : 'Opening the item shop'), h('p', {}, shop.error || 'Getting today’s items…'), shop.error ? h('button', { class: 'btn', type: 'button', onclick: () => loadShop(true) }, 'Try again') : null);
-  const words = state.q.toLowerCase().split(/\s+/).filter(Boolean), key = JSON.stringify([d.at, d.old, d.today, shop.kind, words, [...shop.all]]);
+  const words = state.q.toLowerCase().split(/\s+/).filter(Boolean), key = JSON.stringify([shopDay(), d.at, d.old, d.today, shop.kind, words, [...shop.all]]);
   if (shop.body && shop.key === key) return shop.body; // the same tiles again, so pictures don't flash
   const fits = (s, o) => (!shop.kind || o.kind === shop.kind) && words.every((w) => `${o.name} ${o.kind} ${s.name} ${o.items.map((i) => `${i.name} ${i.type}`).join(' ')}`.toLowerCase().includes(w));
   const found = d.sections.map((s, i) => ({ ...s, id: `shop-${i}`, offers: s.offers.filter((o) => fits(s, o)) })).filter((s) => s.offers.length);
   shop.key = key;
   shop.body = h('div', { class: 'shop' },
-    h('div', { class: 'shop-top' }, h('p', {}, h('b', {}, new Date(d.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })), h('span', { class: 'muted', id: 'shop-next' }, shopNote())),
+    h('div', { class: 'shop-top' }, h('p', {}, h('b', { id: 'shop-day' }, shopDay()), h('span', { class: 'muted', id: 'shop-next' }, shopNote())),
       found.length > 1 ? h('select', { class: 'field nav-item', 'aria-label': 'Jump to a section', onchange: (e) => { document.getElementById(e.target.value)?.scrollIntoView({ behavior: 'smooth' }); e.target.value = ''; } }, h('option', { value: '' }, 'Jump to…'), found.map((s) => h('option', { value: s.id }, s.name))) : null,
       h('button', { class: 'btn nav-item', type: 'button', onclick: () => call('openShop') }, 'Open fortnite.com')),
     found.length ? found.map((s) => { const cut = s.offers.length > FEW + 6 && !shop.all.has(s.name); return h('section', { class: 'section', id: s.id, 'aria-label': s.name }, h('header', {}, h('h2', {}, s.name), h('span', { class: 'count' }, String(s.offers.length))),
@@ -55,7 +55,9 @@ function shopBody() {
     h('p', { class: 'muted fine' }, 'Shop details come from fortnite-api.com, a community service that isn’t run by Epic Games. Buy items in Fortnite or on fortnite.com.'));
   return shop.body;
 }
-const shopNote = () => { const d = shop.data; return d.old ? `Saved copy from ${new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. The shop can’t be reached right now.` : d.today ? `Changes in ${until(nextShop())}` : 'The new shop isn’t out yet. This is the last one.'; };
+/** Today's date on this PC, or for an older shop the day it was fetched. The shop itself is dated in UTC, which can be a day ahead. */
+const shopDay = () => new Date(shop.data.today ? Date.now() : shop.data.at).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const shopNote = () => { const d = shop.data; return d.old ? `Saved copy from ${new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. The shop can’t be reached right now.` : d.today ? `Changes at ${new Date(nextShop()).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}, in ${until(nextShop())}` : 'The new shop isn’t out yet. This is the last one.'; };
 
 function openOffer(o) {
   const d = $('#details'), game = state.games.find((g) => g.name === 'Fortnite' && g.installed), i = o.items[0];
@@ -72,7 +74,7 @@ function openOffer(o) {
 }
 setInterval(() => {
   if (!isShop(state.page) || document.hidden || !shop.data) return;
-  const n = $('#shop-next'); if (n) n.textContent = shopNote();
+  const n = $('#shop-next'); if (n) { n.textContent = shopNote(); $('#shop-day').textContent = shopDay(); }
   // A new shop comes out at midnight UTC: fetch it while the page is open.
   if (new Date(shop.data.date).toISOString().slice(0, 10) !== new Date().toISOString().slice(0, 10)) loadShop();
 }, 30_000);
