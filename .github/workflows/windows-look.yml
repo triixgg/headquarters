@@ -3,7 +3,7 @@ name: Windows look
 on:
   push:
     branches: ['claude/**']
-    paths: ['tools/look.js', 'src/**', 'package.json', 'ui/**', '.github/workflows/windows-look.yml']
+    paths: ['tools/look.js', 'test/**', 'src/**', 'package.json', 'ui/**', '.github/workflows/windows-look.yml']
 permissions:
   contents: read
 jobs:
@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
+      - run: npm test
       # This machine has no graphics card. Windows then leaves its own blur out unless told otherwise.
       - run: |
           reg add 'HKLM\SOFTWARE\Microsoft\Windows\Dwm' /v ForceEffectMode /t REG_DWORD /d 2 /f
