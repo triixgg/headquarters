@@ -10,6 +10,27 @@ h1,h2,h3{font-family:var(--head-font);font-weight:var(--head-weight);font-stretc
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 #backdrop{position:fixed;inset:0;z-index:-1;background:var(--bg)}
+/* Item shops */
+.shop-top{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-bottom:1.8rem}
+.shop-top p{margin:0 auto 0 0;display:flex;flex-wrap:wrap;gap:.2rem .8rem}
+.shop .section{scroll-margin-top:5.5rem}
+.offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--card),100%),1fr));gap:var(--gap)}
+.offer{position:relative;display:block;min-width:0;padding:0;border:0;text-align:start;color:#fff;border-radius:var(--radius);overflow:hidden;aspect-ratio:3/4;contain:layout style paint;transition:transform .16s,box-shadow .16s}
+.offer.wide{grid-column:span 2;aspect-ratio:auto;height:100%;min-height:calc(var(--card)*1.33)}
+@container (max-width:24rem){.offer.wide{grid-column:auto;aspect-ratio:3/4}}
+.offer:is(:hover,:focus-visible){transform:translateY(-3px);box-shadow:0 10px 26px rgb(0 0 0/.35)}
+body[data-hover=none] .offer:hover{transform:none;box-shadow:none}
+.pic{display:block;position:relative;overflow:hidden}.offer .pic{position:absolute;inset:0}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 30%}.pic.art img{object-fit:cover}
+.offer .say{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;gap:.15rem;padding:3.4rem .85rem .8rem;background:linear-gradient(transparent,rgb(0 0 0/.72) 45%,rgb(0 0 0/.88));text-shadow:0 1px 3px rgb(0 0 0/.7)}
+.offer .name{font-weight:650;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.offer small{opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.price{display:inline-flex;align-items:center;gap:.35rem}.price s{opacity:.8;font-size:.9em}.coin{display:flex}.coin svg{width:1.05em;height:1.05em}
+.flag{display:inline-block;padding:.16rem .55rem;border-radius:6px;background:#fff;color:#111418;font-size:.78rem;font-weight:650}.flag.sale{background:#ffe14d}
+.offer .flag{position:absolute;left:.6rem;top:.6rem;max-width:calc(100% - 1.2rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shop .more{margin-top:1rem}.shop .fine{font-size:.87rem}
+.offer-det .pic{aspect-ratio:3/4;border-radius:var(--radius)}.offer-det .cost{display:flex;align-items:center;gap:.8rem;font-size:1.4rem}.offer-det .cost .flag{font-size:.87rem}
+.inside{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.5rem}.inside li{display:flex;align-items:center;gap:.8rem}.inside :is(img,i){width:3rem;height:3rem;object-fit:contain;border-radius:8px;background:color-mix(in srgb,var(--text) 9%,transparent)}.inside span{display:grid}
 /* The user's own picture. It fills the window, or just the main panel when the desktop shows behind the menu. */
 #bg{position:fixed;inset:0;z-index:-2;overflow:hidden;background:var(--bg);pointer-events:none}
 #bg>*{position:absolute;max-width:none}

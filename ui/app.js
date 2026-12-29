@@ -66,7 +66,7 @@ function genres() {
   return [...n].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 const inGenre = (g, x) => (x === NONE ? !g.genres?.length : !!g.genres?.includes(x));
-const pageTitle = (page) => (sourceNames()[page] || (page === 'home' ? 'Home' : page.split(':').slice(1).join(':') || 'Games')).replace(/^(Folder|Genre): /, '');
+const pageTitle = (page) => (isShop(page) ? `${SHOPS[page]} item shop` : sourceNames()[page] || (page === 'home' ? 'Home' : page.split(':').slice(1).join(':') || 'Games')).replace(/^(Folder|Genre): /, '');
 function sourceNames() {
   const o = { ...SOURCES };
   for (const s in STORES) o[`store:${s}`] = STORES[s];
@@ -214,7 +214,7 @@ function render() { renderNav(); renderMain(); if (state.panel === 'stores' && !
 
 const brand = () => h('div', { class: 'brand' }, h('span', { class: 'tile-logo' }, drawing(LOGO, 'logo')), h('span', { class: 'id', role: 'img', 'aria-label': 'Headquarters' }, drawing(WORD, 'word')),
   h('small', {}, state.scanning ? 'Scanning…' : `${state.games.filter((g) => g.installed && !g.hidden).length} games installed`));
-const pageIcon = (page) => (page.startsWith('store:') ? page.slice(6) : page.startsWith('tag:') ? 'tag' : page.startsWith('genre:') ? `g-${page.slice(6)}` : page);
+const pageIcon = (page) => (isShop(page) ? 'shop' : page.startsWith('store:') ? page.slice(6) : page.startsWith('tag:') ? 'tag' : page.startsWith('genre:') ? `g-${page.slice(6)}` : page);
 const closed = new Set(JSON.parse(localStorage.getItem('closed') || '[]')); // menu groups folded away
 function renderNav() {
   const group = (name, links, extra) => {
@@ -234,7 +234,7 @@ function renderNav() {
     },
     ...(name === null ? {} : { oncontextmenu: (e) => { e.preventDefault(); editFolder(name); } }),
   });
-  const link = (page, label, n, more = {}) => h('button', { type: 'button', class: 'nav-item', ...more, 'aria-current': state.page === page && !state.q ? 'page' : null, onclick: () => go(page) }, icon(pageIcon(page)), h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
+  const link = (page, label, n, more = {}) => h('button', { type: 'button', class: 'nav-item', ...more, 'aria-current': state.page === page && (!state.q || isShop(page)) ? 'page' : null, onclick: () => go(page) }, icon(pageIcon(page)), h('span', {}, label), n === undefined ? null : h('span', { class: 'n' }, String(n)));
   const v = state.games.filter((g) => !g.hidden), n = (f) => v.filter(f).length, t = ui.theme;
   const scroll = $('#nav .links')?.scrollTop || 0;
   $('#nav').replaceChildren(
@@ -244,7 +244,8 @@ function renderNav() {
       v.length ? [group('Folders', state.folders.length ? state.folders.map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x)), drop(x))) : h('button', { type: 'button', class: 'nav-item soft', onclick: () => editFolder(), ...drop(null) }, icon('tag'), h('span', {}, 'New folder')),
         h('button', { type: 'button', class: 'plus nav-item', title: 'New folder', 'aria-label': 'New folder', onclick: () => editFolder(), ...drop(null) }, icon('add'))),
       group('Genres', genres().map(([x, count]) => link(`genre:${x}`, x, count))),
-      group('Stores', Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))))] : null),
+      group('Stores', Object.keys(STORES).filter((s) => v.some((g) => g.store === s)).map((s) => link(`store:${s}`, STORES[s], n((g) => g.store === s))))] : null,
+      group('Item shops', Object.entries(SHOPS).map(([page, name]) => link(page, name)))),
     h('div', { class: 'tools' },
       state.app.state === 'ready' ? h('button', { type: 'button', class: 'nav-item update', onclick: () => call('installUpdate') }, icon('rescan'), h('span', {}, 'Restart to update')) : null,
       h('button', { type: 'button', class: 'nav-item', onclick: () => openPanel('stores') }, icon('stores'), h('span', {}, 'Manage stores')),
@@ -252,29 +253,31 @@ function renderNav() {
         h('i', { style: { background: t.bgImage && !isVideo(t.bgImage) ? `url("${t.bgImage}") center/cover` : t.scene === 'none' ? t.colors.accent : `${sceneImage(t)} center/cover` } }), h('span', {}, h('b', {}, 'Customize'), h('small', {}, t.name)), icon('gear'))));
   $('#nav .links').scrollTop = scroll;
 }
-function go(page) { state.page = page; state.q = ''; render(); $('#main').scrollTop = 0; }
+function go(page) { state.page = page; state.q = ''; render(); $('#main').scrollTop = 0; if (isShop(page)) loadShop(); }
 
 function renderMain() {
   const main = $('#main'), t = ui.theme, top = main.scrollTop;
   const rows = [...main.querySelectorAll('.row')].map((r) => r.scrollLeft);
   const focus = document.activeElement?.dataset?.id, typing = document.activeElement?.id === 'search', caret = typing && $('#search').selectionStart;
   const hiddenNav = t.nav === 'hidden';
-  const q = state.q.trim(), title = q ? 'Search' : pageTitle(state.page), folder = !q && state.page.startsWith('tag:') ? state.page.slice(4) : null;
+  const inShop = isShop(state.page), q = inShop ? '' : state.q.trim(), title = q ? 'Search' : pageTitle(state.page), folder = !q && state.page.startsWith('tag:') ? state.page.slice(4) : null;
   const tool = (name, label, fn, p = {}) => h('button', { class: 'btn square nav-item', type: 'button', title: label, 'aria-label': label, onclick: fn, ...p }, icon(name));
-  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : h('div', { class: 'here' }, icon(q ? 'search' : pageIcon(state.page)), h('h1', {}, title), state.page === 'home' || q ? null : h('span', { class: 'count' }, String(pickGames(state.page).length)),
+  const bar = h('div', { class: 'bar' }, hiddenNav ? brand() : h('div', { class: 'here' }, icon(q ? 'search' : pageIcon(state.page)), h('h1', {}, title), state.page === 'home' || q ? null : h('span', { class: 'count' }, inShop ? (shop.data ? String(shopCount()) : '') : String(pickGames(state.page).length)),
       folder ? tool('edit', 'Edit folder', () => editFolder(folder)) : null),
     hiddenNav || t.nav === 'top' ? h('select', { class: 'nav-item', 'aria-label': 'Go to', onchange: (e) => { if (e.target.value === '+') { e.target.value = state.page; editFolder(); } else if (e.target.value === '*') editFolder(folder); else go(e.target.value); } },
-      [['home', 'Home'], ...Object.entries(sourceNames()).filter(([k]) => !['uninstalled', 'recent', 'mostplayed'].includes(k)), ['+', 'New folder…'], ...(folder ? [['*', `Edit ${folder}…`]] : [])].map(([k, l]) => h('option', { value: k, selected: k === state.page }, l))) : null,
-    h('label', { class: 'find' }, icon('search'), h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: `Search ${state.games.length} games`, 'aria-label': 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } })),
-    h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
+      [['home', 'Home'], ...Object.entries(sourceNames()).filter(([k]) => !['uninstalled', 'recent', 'mostplayed'].includes(k)), ...Object.entries(SHOPS).map(([k, l]) => [k, `Item shop: ${l}`]), ['+', 'New folder…'], ...(folder ? [['*', `Edit ${folder}…`]] : [])].map(([k, l]) => h('option', { value: k, selected: k === state.page }, l))) : null,
+    h('label', { class: 'find' }, icon('search'), h('input', { id: 'search', type: 'search', class: 'nav-item', placeholder: inShop ? 'Search the shop' : `Search ${state.games.length} games`, 'aria-label': inShop ? 'Search the shop' : 'Search games', value: state.q, oninput: (e) => { state.q = e.target.value; renderNav(); renderMain(); } })),
+    inShop ? h('select', { class: 'nav-item', 'aria-label': 'Kind of item', onchange: (e) => { shop.kind = e.target.value; renderMain(); main.scrollTop = 0; } }, h('option', { value: '' }, 'All items'), (shop.data ? kindsIn(shop.data) : []).map(([k, n]) => h('option', { value: k, selected: k === shop.kind }, `${k} (${n})`)))
+    : h('select', { class: 'nav-item', 'aria-label': 'Sort games', onchange: (e) => { state.sort = e.target.value; renderMain(); } },
       Object.entries({ name: 'Name', recent: 'Last played', played: 'Time played', genre: 'Genre', store: 'Store' }).map(([k, l]) => h('option', { value: k, selected: state.sort === k }, l))),
-    tool('rescan', state.scanning ? 'Scanning…' : 'Rescan', rescan, { disabled: state.scanning, 'data-busy': state.scanning }),
+    inShop ? tool('rescan', shop.loading ? 'Loading…' : 'Refresh', () => loadShop(true), { disabled: shop.loading, 'data-busy': shop.loading }) : tool('rescan', state.scanning ? 'Scanning…' : 'Rescan', rescan, { disabled: state.scanning, 'data-busy': state.scanning }),
     hiddenNav ? [tool('stores', 'Stores', () => openPanel('stores')), tool('gear', 'Customize', () => openPanel('customize'))] : null,
-    h('button', { class: 'btn main nav-item', type: 'button', title: 'Add a game', 'aria-label': 'Add a game', onclick: addGame }, icon('add'), 'Add a game'));
+    inShop ? null : h('button', { class: 'btn main nav-item', type: 'button', title: 'Add a game', 'aria-label': 'Add a game', onclick: addGame }, icon('add'), 'Add a game'));
 
   let body;
   const libView = t.sections.map((s) => s.view).reverse().find((v) => v === 'covers' || v === 'list') || 'covers';
-  if (state.q.trim()) {
+  if (inShop) body = [shopBody()];
+  else if (state.q.trim()) {
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = state.games.filter((g) => !g.hidden && words.every((w) => `${g.name} ${STORES[g.store]} ${(g.tags || []).join(' ')} ${(g.genres || []).join(' ')}`.toLowerCase().includes(w))).sort(SORTS[state.sort]);
     body = [h('section', { class: 'section' }, h('header', {}, h('h2', {}, 'Results'), h('span', { class: 'count' }, String(hits.length))), hits.length ? VIEWS[libView](hits) : h('p', { class: 'empty' }, `Nothing matches “${state.q}”. Check the spelling, or look in Hidden.`))];

@@ -34,6 +34,7 @@ The store apps still need to be installed, because they check that you own the g
 - Steam: from Steam.
 - Epic: from the new Epic launcher's local records when it has them.
 - Epic hours missing? Manage stores has **Copy Epic report**. It lists Epic's files and field names, without any values.
+- **Item shops** in the menu shows today's Fortnite item shop, from fortnite-api.com (a community service). It is only contacted when you open that page.
 - Everything else, or when Epic has none: Headquarters times the game while Headquarters is running. If you close the window during a game, it stays in the tray until the game ends. Add earlier hours in the game's details.
 
 The Hours per day chart starts on the day you first run version 0.7, because stores only share running totals.

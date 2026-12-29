@@ -44,6 +44,16 @@ if (!window.headquarters) {
     removeFolder: ok((name) => { folders = folders.filter((f) => f !== name); for (const g of games) g.tags = g.tags.filter((t) => t !== name); return snap(); }),
     setCover: ok((id, d) => { get(id).cover = d; return snap(); }),
     pickBackground: () => new Promise((done) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*,video/mp4,video/webm'; f.oncancel = () => done({ value: null }); f.onchange = () => { const r = new FileReader(); r.onload = () => done({ value: r.result }); r.readAsDataURL(f.files[0]); }; f.click(); }),
+    openShop: ok(demo),
+    shop: ok(() => {
+      const start = new Date(); start.setUTCHours(0, 0, 0, 0);
+      const offer = (name, i, more = {}) => ({ id: name, name, by: '', kind: ['Outfit', 'Emote', 'Pickaxe', 'Back Bling'][i % 4], colors: [['#d08a3c', '#5a2410'], ['#5f8fd6', '#1c2c66'], ['#a45fd0', '#3a1560'], ['#4fae7a', '#123f30']][i % 4], image: null, price: [1200, 500, 800, 1500][i % 4], was: null, note: '', wide: false, gift: true, from: start - i * 864e5, until: +start + (i + 1) * 864e5 - 1, items: [{ name, type: 'Outfit', rarity: 'Rare', about: 'An invented item for the preview.', since: '', image: null }], ...more });
+      const list = (names, from = 0) => names.map((n, i) => offer(n, i + from));
+      return { date: +start, at: +start, old: false, today: true, sections: [
+        { name: 'Harbor Lights', offers: [offer('Harbor Lights Bundle', 0, { kind: 'Bundle', wide: true, price: 1800, was: 2600, note: '800 V-Bucks Off', items: ['Keeper', 'Lantern Pack', 'Foghorn'].map((name, i) => ({ name, type: ['Outfit', 'Back Bling', 'Emote'][i], rarity: 'Epic', about: '', since: '', image: null })) }), ...list(['Keeper', 'Foghorn', 'Anchor Axe', 'Lantern Pack'])] },
+        { name: 'Paper Party', offers: list(['Origami', 'Fold It', 'Paper Cutter', 'Crane', 'Confetti Run'], 1) },
+        { name: 'Jam Tracks', offers: Array.from({ length: 34 }, (_, i) => offer(`Invented Song ${i + 1}`, i, { kind: 'Jam Track', by: 'The Placeholders', price: 500 })) }] };
+    }),
     setSteamKey: ok((k) => { key = !!k; return snap(); }),
     setExe: ok(demo), addManual: ok(demo), removeManual: ok(demo), openFolder: ok(demo), openKeyPage: ok(demo), checkUpdates: ok(demo), installUpdate: ok(demo),
   };

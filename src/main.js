@@ -15,6 +15,7 @@ const { findGenres } = require('./genres');
 const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
 const { allowSnapping, keepClear, blurBehind } = require('./windows');
 const backgrounds = require('./backgrounds');
+const { itemShop } = require('./shop');
 const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
@@ -70,6 +71,8 @@ const frame = () => {
 };
 
 let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
+let fortnite;
+const theShop = () => (fortnite ||= itemShop({ dir: path.join(app.getPath('userData'), 'shop'), fetch: (...a) => net.fetch(...a) }));
 const pictures = () => path.join(app.getPath('userData'), 'backgrounds');
 const covers = () => path.join(app.getPath('userData'), 'covers');
 const hash = (s) => createHash('sha1').update(s).digest('hex');
@@ -259,6 +262,7 @@ async function download(url) {
 }
 async function serveCover(req) {
   try {
+    if (new URL(req.url).host === 'shop') { const b = await theShop().image(new URL(req.url).searchParams.get('u')); return b ? new Response(b, { headers: { 'content-type': imageType(b), 'cache-control': 'max-age=86400' } }) : new Response(null, { status: 404 }); }
     if (new URL(req.url).host === 'bg') return await backgrounds.serve(pictures(), req.url, req.headers?.get('range'));
     const id = decodeURIComponent(new URL(req.url).pathname.slice(1));
     const g = allGames().find((x) => x.id === id);
@@ -427,4 +431,6 @@ handle('epicReport', () => {
   clipboard.writeText(text);
   return text;
 });
+handle('shop', (force) => theShop().get(!!force));
+handle('openShop', () => shell.openExternal('https://www.fortnite.com/item-shop'));
 handle('openKeyPage', () => shell.openExternal('https://steamcommunity.com/dev/apikey'));

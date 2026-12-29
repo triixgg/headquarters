@@ -100,6 +100,14 @@ app.whenReady().then(async () => {
     const one = await area(); await wait(600); const two = await area(); say('own background', n, await seen(), 'moves', !one.equals(two)); await shot(`own-${n}`);
   }
   say('saved as', await js('ui.theme.bgImage'), 'export', await js(`api.backgroundData(ui.theme.bgImage).then((r)=>String(r.value||r.error).slice(0,30))`)); await js(`openPanel('customize')`);
+  // Today's real item shop.
+  win.setBounds({ x: 10, y: 5, width: 1004, height: 710 }); await js(`undo.length=0;ui.theme=normalizeTheme(PRESETS[0]);applyTheme(ui.theme);go('shop:fortnite')`);
+  for (let i = 0; i < 30 && !(await js('!!shop.data||!!shop.error')); i++) await wait(500);
+  const pics = () => js(`(()=>{const v=[...document.querySelectorAll('.offer img')].filter((e)=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight});return v.filter((e)=>e.complete&&e.naturalWidth).length+' of '+v.length+' visible pictures'})()`);
+  await wait(5000); say('item shop', await js(`shop.error||JSON.stringify([new Date(shop.data.date).toISOString(),shop.data.today,shop.data.old,shop.data.sections.length,shopCount(),kindsIn(shop.data)])`), await pics()); await shot('shop-1');
+  say('shop names', await js(`JSON.stringify(shop.data.sections.slice(0,9).map((s)=>[s.name,s.offers.slice(0,4).map((o)=>o.name+' '+o.price)]))`), 'without a picture', await js(`shop.data.sections.flatMap((s)=>s.offers).filter((o)=>!o.image).map((o)=>o.name+'/'+o.kind).join()`));
+  await js(`document.querySelector('.offer.wide').click()`); await wait(1800); await shot('shop-2'); await js(`document.querySelector('#details').close();shop.kind='Jam Track';renderMain()`); await wait(4000); say('tracks', await pics()); await shot('shop-3');
+  await js(`shop.kind='';state.q='bundle';renderMain()`); say('search bundle', await js(`document.querySelectorAll('.offer').length`)); await js(`go('home')`); win.setBounds({ x: 95, y: 45, width: 810, height: 600 }); await wait(500);
   await paint('white', '#ffffff'); win.show(); win.focus(); await theme('Headquarters'); await wait(3500); await shot('4-white-wallpaper'); say('tint on white', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   await paint('black', '#050505'); win.show(); win.focus(); await theme('Daylight'); await wait(3500); await shot('5-black-wallpaper'); say('tint on black', await js(`document.documentElement.style.getPropertyValue('--desk-tint')`));
   say('epic report', (await js(`api.epicReport().then((r)=>r.value||r.error)`)).replace(/\n/g, ' / ').slice(0, 300));
