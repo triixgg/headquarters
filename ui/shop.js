@@ -64,8 +64,8 @@ function openOffer(o) {
     h('div', {}, h('h2', {}, o.name), h('p', { class: 'muted' }, facts), h('p', { class: 'cost' }, price(o), o.note ? h('span', { class: 'flag' }, o.note) : null),
       o.items.length === 1 && i.about ? h('p', {}, i.about) : null,
       h('p', { class: 'muted' }, [o.until > Date.now() ? `Leaves the shop in ${until(o.until)}.` : '', o.gift ? 'Can be gifted.' : '', o.items.length === 1 ? i.since : ''].filter(Boolean).join(' ')),
-      o.items.length > 1 ? h('ul', { class: 'inside' }, o.items.map((x) => h('li', {}, x.image ? h('img', { src: shopPic(x.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : h('i'), h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, [x.type, x.rarity].filter(Boolean).join(', ')))))) : null,
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn main nav-item', onclick: () => call('openShop') }, 'Buy on fortnite.com'), game ? h('button', { type: 'button', class: 'btn nav-item', onclick: () => { d.close(); start(game); } }, 'Play Fortnite') : null, h('button', { type: 'button', class: 'btn nav-item', onclick: () => d.close() }, 'Close')))));
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn main nav-item', onclick: () => call('openShop') }, 'Buy on fortnite.com'), game ? h('button', { type: 'button', class: 'btn nav-item', onclick: () => { d.close(); start(game); } }, 'Play Fortnite') : null, h('button', { type: 'button', class: 'btn nav-item', onclick: () => d.close() }, 'Close')),
+      o.items.length > 1 ? h('ul', { class: 'inside' }, o.items.map((x) => h('li', {}, x.image ? h('img', { src: shopPic(x.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : h('i'), h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, [x.type, x.rarity].filter(Boolean).join(', ')))))) : null));
   d.scrollTop = 0;
   if (!d.open) d.showModal();
   dressAll();

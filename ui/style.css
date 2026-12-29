@@ -13,6 +13,7 @@ h1,h2,h3{font-family:var(--head-font);font-weight:var(--head-weight);font-stretc
 /* Item shops */
 .shop-top{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-bottom:1.8rem}
 .shop-top p{margin:0 auto 0 0;display:flex;flex-wrap:wrap;gap:.2rem .8rem}
+.shop-top select{max-width:9.5rem}
 .shop .section{scroll-margin-top:5.5rem}
 .offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--card),100%),1fr));gap:var(--gap)}
 .offer{position:relative;display:block;min-width:0;padding:0;border:0;text-align:start;color:#fff;border-radius:var(--radius);overflow:hidden;aspect-ratio:3/4;contain:layout style paint;transition:transform .16s,box-shadow .16s}
