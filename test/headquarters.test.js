@@ -257,6 +257,37 @@ test('item shop: Festival items are left out; the rest of the real answer shape 
   await assert.rejects(itemShop({ dir: `${dir}2`, fetch, now: () => clock }).get(), /internet connection/);
 });
 
+test('game updates: installed builds are compared with each store, and nothing is guessed', async () => {
+  const { gameUpdates, storeLinks } = require('../src/game-updates'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-'));
+  const file = (p, s) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
+  const steam = (id, build, flags = 4, more = '') => ({ id: `steam:${id}`, store: 'steam', installed: true, path: path.join(root, 'steamapps/common/x'), manifest: file(`steamapps/appmanifest_${id}.acf`, `"AppState"\n{\n "appid" "${id}"\n "StateFlags" "${flags}"\n "buildid" "${build}"\n${more}}`) });
+  const old = 'a'.repeat(32), cur = 'b'.repeat(32);
+  const info = (key) => `Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\neu|1|${key}|1.0|fenris\n`;
+  file('d4/.build.info', info(old)); file('gog/goggame-5.info', '{"gameId":"5","buildId":"100"}'); file('odd/goggame-6.info', '{"gameId":"6","buildId":"999"}'); file('none/goggame-7.info', '{"gameId":"7"}');
+  const gog = (n, dir) => ({ id: `gog:${n}`, store: 'gog', installed: true, path: path.join(root, dir) });
+  const games = [steam(1, 10), steam(2, 20), steam(3, 5, 4, ' "UserConfig"\n {\n "BetaKey" "beta"\n }\n'), steam(4, 7, 6), steam(5, 30), gog(5, 'gog'), gog(6, 'odd'), gog(7, 'none'),
+    { id: 'battlenet:fenris', store: 'battlenet', installed: true, path: path.join(root, 'd4') }, { id: 'epic:x', store: 'epic', installed: true, path: root }];
+  const asked = []; let up = true, clock = 1e12;
+  const builds = { items: [{ build_id: '100', branch: null, public: true, version_name: '1.0', date_published: '2026-01-01T00:00:00+0000' }, { build_id: '101', branch: null, public: true, version_name: '1.1', date_published: '2026-02-01T00:00:00+0000' }, { build_id: '102', branch: 'beta', public: true, date_published: '2026-03-01T00:00:00+0000' }, { build_id: '103', branch: null, public: false, date_published: '2026-04-01T00:00:00+0000' }] };
+  const fetch = async (u) => {
+    asked.push(u); if (!up) throw new Error('offline');
+    if (u.includes('gog.com')) return { ok: true, status: 200, json: async () => builds };
+    if (u.includes('battle.net')) return { ok: true, status: 200, text: async () => `Region!STRING:0|BuildConfig!HEX:16|VersionsName!String:0\n## seqn = 1\nus|${old}|1.0\neu|${cur}|1.1\n` };
+    const id = u.split('/').pop(); if (id === '5') return { ok: false, status: 404 };
+    return { ok: true, status: 200, json: async () => ({ data: { [id]: { depots: { branches: { public: { buildid: { 1: '11', 2: '19', 3: '9', 4: '7' }[id], timeupdated: '1700000000' }, beta: { buildid: '5' } } } } } }) };
+  };
+  const memory = {}, n = gameUpdates({ memory, fetch, now: () => clock }); await n.check(games);
+  const due = () => games.filter((g) => n.of(g)).map((g) => g.id);
+  assert.deepEqual(due(), ['steam:1', 'steam:4', 'gog:5', 'battlenet:fenris'], 'behind, or flagged by Steam itself; not beta players, newer builds or unknown ones');
+  assert.deepEqual([n.of(games[5]).from, n.of(games[5]).to, n.of(games[8]).to, n.of(games[0]).date], ['1.0', '1.1', '1.1', 1.7e12]);
+  assert.ok(!asked.some((u) => /epic|\/x$/.test(u)) && !n.known(games[7]) && !n.known(games[9]));
+  const count = asked.length; await n.check(games); assert.equal(asked.length, count, 'not asked again right away');
+  // Updated in the store: the note goes away without asking anyone.
+  steam(1, 11); steam(4, 7); file('d4/.build.info', info(cur)); file('gog/goggame-5.info', '{"buildId":"101"}'); assert.ok(n.look(games)); assert.deepEqual(due(), []); assert.equal(asked.length, count);
+  up = false; clock += 864e5; await n.check(games); assert.deepEqual(n.status.failed.sort(), ['battlenet', 'gog', 'steam']); assert.deepEqual(due(), []);
+  assert.deepEqual(storeLinks('steam', games[0]), ['steam://nav/games/details/1']); assert.deepEqual(storeLinks('battlenet', games[8]), ['battlenet://Fen']);
+});
+
 test('covers: titles with ™ match, and newer Steam games use the address Steam gives', async () => {
   const { findArt, plain } = require('../src/art');
   assert.equal(plain('Apex Legends™'), plain('Apex Legends'));

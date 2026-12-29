@@ -34,6 +34,7 @@ The store apps still need to be installed, because they check that you own the g
 - Steam: from Steam.
 - Epic: from the new Epic launcher's local records when it has them.
 - Epic hours missing? Manage stores has **Copy Epic report**. It lists Epic's files and field names, without any values.
+- **Updates** in the menu lists installed Steam, GOG and Battle.net games that are behind their store's current version, with a button that opens the store. GOG and Blizzard are asked directly; Steam's build numbers come from steamcmd.net (a community service). Only game numbers are sent. Epic, Xbox, EA and Ubisoft don't publish their versions, so those games can't be checked.
 - **Item shops** in the menu shows today's Fortnite item shop, from fortnite-api.com (a community service), without the Festival music items. It is only contacted when you open that page.
 - Everything else, or when Epic has none: Headquarters times the game while Headquarters is running. If you close the window during a game, it stays in the tray until the game ends. Add earlier hours in the game's details.
 

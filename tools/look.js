@@ -23,6 +23,16 @@ const click = (x, y, n = 1) => ps(`At ${x} ${y}; ${'[N.U]::mouse_event(2,0,0,0,0
 const data = path.resolve('look-data'); fs.mkdirSync(data, { recursive: true });
 fs.writeFileSync(path.join(data, 'headquarters.json'), JSON.stringify({ bounds: { x: 40, y: 30, width: 900, height: 640 }, user: {}, manual: ['Lanternfall', 'Night Ferry', 'Kiln & Quarry', 'Meridian Drift', 'Glasshouse Zero', 'Apex Paddock'].map((name, i) => ({ id: `manual:${i}`, store: 'manual', name, installed: true, launch: { exe: 'x' } })) }));
 app.setPath('userData', data);
+// Invented installs of real games, some of them old, so the real stores can be asked about them.
+const { execFileSync } = require('node:child_process');
+const steamDir = 'C:\\Program Files (x86)\\Steam\\steamapps', acf = (id, name, build) => { fs.mkdirSync(path.join(steamDir, 'common', name), { recursive: true }); fs.writeFileSync(path.join(steamDir, `appmanifest_${id}.acf`), `"AppState"\n{\n"appid" "${id}"\n"name" "${name}"\n"StateFlags" "4"\n"installdir" "${name}"\n"buildid" "${build}"\n}`); };
+acf(413150, 'Stardew Valley', 1000); acf(646570, 'Slay the Spire', 999999999);
+const reg = (k, v) => { for (const [n, x] of Object.entries(v)) execFileSync('reg', ['add', k, '/v', n, '/d', x, '/f']); };
+const gogGame = (id, name, build) => { const d = `C:\\Games\\${name}`; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `goggame-${id}.info`), JSON.stringify({ gameId: id, buildId: build })); reg(`HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games\\${id}`, { gameName: name, path: d, exe: `${d}\\game.exe` }); };
+gogGame('1423049311', 'Cyberpunk 2077', '60148683633405433');
+const un = (key, v) => reg(`HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${key}`, { Publisher: 'Blizzard Entertainment', ...v });
+const d4 = 'C:\\Games\\Diablo IV'; fs.mkdirSync(d4, { recursive: true }); fs.writeFileSync(path.join(d4, '.build.info'), `Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\nus|1|${'a'.repeat(32)}|1.0.0.1|fenris\n`);
+un('Battle.net', { DisplayName: 'Battle.net', InstallLocation: 'C:\\Games\\Battle.net', UninstallString: 'x.exe --uid=battle.net' }); un('Diablo IV', { DisplayName: 'Diablo IV', InstallLocation: d4, UninstallString: 'x.exe --uid=fenris' });
 // The real Steam, asked the way the app asks.
 const genres = async () => {
   const { TAGS, findGenres } = require('../src/genres'), t = Date.now();
@@ -100,6 +110,14 @@ app.whenReady().then(async () => {
     const one = await area(); await wait(600); const two = await area(); say('own background', n, await seen(), 'moves', !one.equals(two)); await shot(`own-${n}`);
   }
   say('saved as', await js('ui.theme.bgImage'), 'export', await js(`api.backgroundData(ui.theme.bgImage).then((r)=>String(r.value||r.error).slice(0,30))`)); await js(`openPanel('customize')`);
+  // Updates for games, from the real stores.
+  win.setBounds({ x: 10, y: 5, width: 1004, height: 710 }); await js(`undo.length=0;ui.theme=normalizeTheme(PRESETS[0]);applyTheme(ui.theme);go('updates')`);
+  for (let i = 0; i < 60 && !(await js('state.gameCheck.at>0&&!state.gameCheck.checking')); i++) await wait(500);
+  const due = () => js(`JSON.stringify([state.gameCheck.failed,state.games.filter((g)=>g.store!=='manual').map((g)=>[g.name,g.installed,g.versionKnown,g.update&&updateNote(g)])])`);
+  say('updates', await due()); await wait(1500); await shot('updates-1');
+  acf(413150, 'Stardew Valley', 999999999); win.blur(); await wait(300); win.focus(); await wait(33000); say('after updating Stardew', await due());
+  await js(`openDetails('gog:1423049311')`); await wait(1200); await shot('updates-2'); await js(`document.querySelector('#details').close();go('installed')`); await wait(1200); await shot('updates-3');
+  say('links', ['steam://x', 'ms-windows-store://x', 'goggalaxy://x', 'https://x'].map((u) => `${u} ${app.getApplicationNameForProtocol(u) || '(none)'}`).join('; '), await js(`api.openStore('gog','gog:1423049311').then((r)=>JSON.stringify(r))`));
   // Today's real item shop.
   win.setBounds({ x: 10, y: 5, width: 1004, height: 710 }); await js(`undo.length=0;ui.theme=normalizeTheme(PRESETS[0]);applyTheme(ui.theme);go('shop:fortnite')`);
   for (let i = 0; i < 30 && !(await js('!!shop.data||!!shop.error')); i++) await wait(500);

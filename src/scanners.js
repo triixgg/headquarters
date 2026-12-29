@@ -83,7 +83,9 @@ async function steam(ctx) {
       const s = parseVdf(read(path.join(apps, f)) || '').appstate;
       if (!s) continue;
       const mine = local[s.appid] || {};
-      const extra = { installed: (Number(s.stateflags) & 4) === 4, path: path.join(apps, 'common', s.installdir || '') };
+      const extra = { manifest: path.join(apps, f), path: path.join(apps, 'common', s.installdir || ''),
+        // A game that is being updated loses the "installed" flag but keeps its build number.
+        installed: (Number(s.stateflags) & 4) === 4 || Number(s.buildid) > 0 };
       const last = Math.max(Number(s.lastplayed) || 0, Number(mine.lastplayed) || 0) * 1000;
       const prev = games.get(String(s.appid));
       if (last > (prev?.lastPlayed || 0)) extra.lastPlayed = last;

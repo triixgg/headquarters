@@ -27,7 +27,10 @@ if (!window.headquarters) {
   const days = {};
   for (let i = 0; i < 56; i++) { const d = new Date(now - i * day), p = (n) => String(n).padStart(2, '0'); days[`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`] = Math.max(0, Math.round((i < 28 ? 95 : 70) + 70 * Math.sin(i * 0.9) + 45 * Math.sin(i * 2.3 + 1) - (i % 9 === 4 ? 200 : 0))); }
   let key = false, folders = ['Couch co-op', 'Finished'];
-  const snap = () => ({ games: structuredClone(games), stores, days, folders: [...new Set([...folders, ...games.flatMap((g) => g.tags)])].sort(), scannedAt: now, hasSteamKey: key, app: { version: 'preview', state: 'folder' } });
+  let checked = now - 25 * 60_000; const next = { 1: { from: '', to: '', date: now - 2 * day }, 4: { from: '', to: '', date: now - 9 * day } };
+  games.forEach((g, i) => { if (!g.installed) return; g.versionKnown = ['steam', 'gog', 'battlenet'].includes(g.store); if (g.store === 'steam' && next[i]) g.update = { build: '2', ...next[i] }; });
+  const old = games.find((g) => g.store === 'gog' && g.installed); if (old) old.update = { build: '3', from: '1.4', to: '1.5.2', date: now - 30 * day };
+  const snap = () => ({ gameCheck: { at: checked, checking: false, failed: [] }, games: structuredClone(games), stores, days, folders: [...new Set([...folders, ...games.flatMap((g) => g.tags)])].sort(), scannedAt: now, hasSteamKey: key, app: { version: 'preview', state: 'folder' } });
   const get = (id) => games.find((g) => g.id === id);
   const ok = (fn) => async (...a) => { try { return { value: await fn(...a) }; } catch (e) { return { error: e.message }; } };
   const demo = () => { throw new Error('This is the browser preview. It works in the installed app.'); };
@@ -44,7 +47,7 @@ if (!window.headquarters) {
     removeFolder: ok((name) => { folders = folders.filter((f) => f !== name); for (const g of games) g.tags = g.tags.filter((t) => t !== name); return snap(); }),
     setCover: ok((id, d) => { get(id).cover = d; return snap(); }),
     pickBackground: () => new Promise((done) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*,video/mp4,video/webm'; f.oncancel = () => done({ value: null }); f.onchange = () => { const r = new FileReader(); r.onload = () => done({ value: r.result }); r.readAsDataURL(f.files[0]); }; f.click(); }),
-    openShop: ok(demo),
+    openShop: ok(demo), openStore: ok(demo), checkGames: ok(() => { checked = Date.now(); return snap(); }),
     shop: ok(() => {
       const start = new Date(); start.setUTCHours(0, 0, 0, 0);
       const offer = (name, i, more = {}) => ({ id: name, name, kind: ['Outfit', 'Emote', 'Pickaxe', 'Back Bling'][i % 4], colors: [['#d08a3c', '#5a2410'], ['#5f8fd6', '#1c2c66'], ['#a45fd0', '#3a1560'], ['#4fae7a', '#123f30']][i % 4], image: null, price: [1200, 500, 800, 1500][i % 4], was: null, note: '', wide: false, gift: true, from: start - i * 864e5, until: +start + (i + 1) * 864e5 - 1, items: [{ name, type: 'Outfit', rarity: 'Rare', about: 'An invented item for the preview.', since: '', image: null }], ...more });

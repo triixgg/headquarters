@@ -10,6 +10,17 @@ h1,h2,h3{font-family:var(--head-font);font-weight:var(--head-weight);font-stretc
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 #backdrop{position:fixed;inset:0;z-index:-1;background:var(--bg)}
+/* Game updates */
+.has-update{position:absolute;z-index:1;top:.5rem;left:.5rem;display:flex;align-items:center;gap:.3rem;padding:.2rem .5rem .2rem .35rem;border-radius:6px;background:#fff;color:#111418;font-size:.78rem;font-weight:650;line-height:1.2}
+.has-update svg{width:1.05em;height:1.05em}
+:is(.line,.meter,.tile) .has-update{top:.2rem;left:.2rem;padding:.15rem}:is(.line,.meter,.tile) .has-update span{display:none}
+.updates-top{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-bottom:1.4rem}.updates-top p{margin:0 auto 0 0;display:grid;gap:.15rem}
+.due{list-style:none;margin:0;padding:0}.due li{display:flex;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}.due li:last-child{border-bottom:0}
+.due .who{flex:1;min-width:0;display:flex;align-items:center;gap:1rem;padding:0;border:0;background:none;color:inherit;text-align:start}.due .who>span:last-child{display:grid;gap:.1rem;min-width:0}.due b{overflow:hidden;text-overflow:ellipsis}
+.due .cover{flex:0 0 5.2rem;aspect-ratio:16/9;border-radius:min(var(--radius),7px)}.due .cover img{object-position:50% 20%}.due .art b{display:none}
+.update-note{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin:1rem 0;padding:.7rem .9rem;border:1px solid var(--line);border-radius:var(--radius)}.update-note p{margin:0 auto 0 0;display:grid}
+@media (max-width:46rem){.due li{flex-wrap:wrap}}
+
 /* Item shops */
 .shop-top{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-bottom:1.8rem}
 .shop-top p{margin:0 auto 0 0;display:flex;flex-wrap:wrap;gap:.2rem .8rem}

@@ -1,7 +1,7 @@
 'use strict';
 const api = window.headquarters;
 const $ = (s, el = document) => el.querySelector(s);
-const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {}, days: {}, folders: [] };
+const state = { games: [], stores: {}, page: 'home', q: '', sort: 'name', scanning: false, panel: null, hasSteamKey: false, app: {}, days: {}, folders: [], gameCheck: { at: 0, checking: false, failed: [] } };
 let ui = loadLook(null);
 const undo = [];
 
@@ -34,7 +34,7 @@ async function call(name, ...args) {
   if (r.value?.games) take(r.value);
   return r.value ?? null;
 }
-function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; state.days = s.days || {}; state.folders = s.folders || []; render(); }
+function take(s) { state.games = s.games; state.stores = s.stores; state.hasSteamKey = s.hasSteamKey; state.app = s.app || {}; state.days = s.days || {}; state.folders = s.folders || []; state.gameCheck = s.gameCheck || state.gameCheck; render(); }
 let saveTimer;
 function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(flushUi, 300); }
 function flushUi() { clearTimeout(saveTimer); saveTimer = null; api.saveUi(ui); }
@@ -57,7 +57,7 @@ function ago(ms) {
 const hours = (m) => (!m ? '' : m < 60 ? `${m} min` : `${Math.round(m / 60).toLocaleString()} h`);
 
 // ---------- choosing games ----------
-const SOURCES = { all: 'All games', installed: 'Installed', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favorites', hidden: 'Hidden' };
+const SOURCES = { all: 'All games', installed: 'Installed', updates: 'Updates', uninstalled: 'Not installed', recent: 'Recently played', mostplayed: 'Most played', favorites: 'Favorites', hidden: 'Hidden' };
 const NONE = 'No genre';
 /** Genres in the library, fullest first, with the games that have none at the end. */
 function genres() {
@@ -82,7 +82,7 @@ function pickGames(src) {
   const [kind, ...rest] = src.split(':'), arg = rest.join(':');
   if (kind === 'recent') return v.filter((g) => g.lastPlayed).sort(SORTS.recent);
   if (kind === 'mostplayed') return v.filter((g) => g.playMinutes).sort(SORTS.played);
-  const test = { installed: (g) => g.installed, uninstalled: (g) => !g.installed, favorites: (g) => g.fav, store: (g) => g.store === arg, tag: (g) => (g.tags || []).includes(arg), genre: (g) => inGenre(g, arg) }[kind] || (() => true);
+  const test = { installed: (g) => g.installed, updates: (g) => g.update, uninstalled: (g) => !g.installed, favorites: (g) => g.fav, store: (g) => g.store === arg, tag: (g) => (g.tags || []).includes(arg), genre: (g) => inGenre(g, arg) }[kind] || (() => true);
   return v.filter(test).sort(SORTS[state.sort]);
 }
 
@@ -90,12 +90,13 @@ function pickGames(src) {
 function cover(g) {
   const { p, ...style } = skin(g), box = h('span', { class: 'cover', style }, h('span', { class: 'art', 'data-p': String(p), 'aria-hidden': 'true' }, h('b', {}, g.name)));
   if (g.cover) box.append(h('img', { src: g.cover, alt: '', loading: 'lazy', onload: (e) => e.target.classList.add('ok'), onerror: (e) => e.target.remove() }));
+  if (g.update) box.append(h('span', { class: 'has-update' }, icon('updates'), h('span', {}, 'Update')));
   return box;
 }
 function item(cls, g, ...kids) {
   const { p, ...style } = skin(g);
   return h('button', { class: `${cls}${g.installed ? '' : ' off'} nav-item`, type: 'button', style, draggable: true, ondragstart: (e) => { e.dataTransfer.setData('text/game', g.id); e.dataTransfer.effectAllowed = 'copy'; }, 'data-id': g.id, 'data-store': g.store,
-    'aria-label': `${g.name}, ${STORES[g.store]}${g.installed ? '' : ', not installed'}`, title: g.name,
+    'aria-label': `${g.name}, ${STORES[g.store]}${g.installed ? '' : ', not installed'}${g.update ? ', update available' : ''}`, title: g.name,
     onclick: () => (ui.theme.click === 'play' ? start(g) : openDetails(g.id)), oncontextmenu: (e) => { e.preventDefault(); openDetails(g.id); } }, ...kids);
 }
 const VIEWS = {
@@ -205,7 +206,7 @@ function section(s, home) {
     list.length ? (VIEWS[s.view] || VIEWS.covers)(list) : emptyNote(s.source));
 }
 function emptyNote(src) {
-  const say = { favorites: 'No favorites yet. Open a game and choose Add to favorites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.' }[src] || 'No games here yet.';
+  const say = { favorites: 'No favorites yet. Open a game and choose Add to favorites.', recent: 'Games you play will show up here.', hidden: 'You haven’t hidden any games.', updates: 'No updates found.' }[src] || 'No games here yet.';
   return h('p', { class: 'empty' }, say);
 }
 
@@ -239,7 +240,7 @@ function renderNav() {
   const scroll = $('#nav .links')?.scrollTop || 0;
   $('#nav').replaceChildren(
     brand(),
-    h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), link('favorites', 'Favorites', n((g) => g.fav)),
+    h('div', { class: 'links' }, link('home', 'Home'), link('all', 'All games', v.length), link('installed', 'Installed', n((g) => g.installed)), v.some((g) => g.installed && g.store !== 'manual') ? link('updates', 'Updates', n((g) => g.update)) : null, link('favorites', 'Favorites', n((g) => g.fav)),
       state.games.some((g) => g.hidden) ? link('hidden', 'Hidden', state.games.filter((g) => g.hidden).length) : null,
       group('Item shops', Object.entries(SHOPS).map(([page, name]) => link(page, name))),
       v.length ? [group('Folders', state.folders.length ? state.folders.map((x) => link(`tag:${x}`, x, n((g) => (g.tags || []).includes(x)), drop(x))) : h('button', { type: 'button', class: 'nav-item soft', onclick: () => editFolder(), ...drop(null) }, icon('tag'), h('span', {}, 'New folder')),
@@ -296,7 +297,8 @@ function renderMain() {
     const by = new Map();
     for (const g of pickGames(state.page)) { const x = g.genres?.[0] || NONE; by.set(x, [...(by.get(x) || []), g]); }
     body = [...by].map(([x, list]) => h('section', { class: `section v-${libView}${libView === 'list' ? ' boxed' : ''}`, 'aria-label': x }, h('header', {}, icon(`g-${x}`), h('h2', {}, x), h('span', { class: 'count' }, String(list.length))), VIEWS[libView](list)));
-  } else body = [section({ title, source: state.page, view: libView, limit: 0 })];
+  } else if (state.page === 'updates') body = [updatesPage()];
+  else body = [section({ title, source: state.page, view: libView, limit: 0 })];
 
   main.replaceChildren(bar, ...body);
   dressAll();
@@ -376,6 +378,7 @@ function openDetails(id) {
       act('Change cover', async () => { const img = await pickImage(900); if (img) again('setCover', id, img); }),
       g.coverV ? act('Reset', () => again('setCover', id, null)) : null)),
     h('div', {}, h('h2', {}, g.name), h('button', { type: 'button', class: 'btn main nav-item big-play', onclick: () => { d.close(); start(g); } }, playLabel(g) === 'Install' ? icon('installed') : h('span', { class: 'play-mark' }, icon('play')), playLabel(g)),
+      g.update ? h('div', { class: 'update-note' }, icon('updates'), h('p', {}, h('b', {}, 'Update available'), h('small', { class: 'muted' }, updateNote(g))), act(`Update in ${UPDATER[g.store]}`, () => updateIn(g))) : null,
       h('p', { class: 'muted' }, [STORES[g.store], g.lastPlayed ? `last played ${ago(g.lastPlayed).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}` : 'not played yet', g.playMinutes ? `${hours(g.playMinutes)} played` : ''].filter(Boolean).join(', ')),
       h('div', { class: 'btns' }, act(g.fav ? 'Remove from favorites' : 'Add to favorites', () => upd({ fav: !g.fav })), act(g.hidden ? 'Unhide' : 'Hide', () => upd({ hidden: !g.hidden }))),
       h('form', { onsubmit: save },
@@ -651,7 +654,7 @@ function framed(f) {
   applyTheme(ui.theme);
   if (s.error) return toast(s.error);
   take(s.value);
-  api.onLibrary?.(take);
+  api.onLibrary?.(take); api.onGoto?.(go);
   api.onFrame?.(framed); api.look?.({}).then((r) => framed(r?.value));
   document.documentElement.classList.toggle('clear', !!api.seeThrough);
   if (!api.demo) rescan(); // refresh in the background; last time's library is already on screen

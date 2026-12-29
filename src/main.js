@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, clipboard, Menu, dialog, ipcMain, nativeImage, net, protocol, screen, safeStorage, shell, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, Menu, Notification, dialog, ipcMain, nativeImage, net, protocol, screen, safeStorage, shell, Tray } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
@@ -16,6 +16,7 @@ const { allFolders, clean, saveFolder, removeFolder } = require('./folders');
 const { allowSnapping, keepClear, blurBehind } = require('./windows');
 const backgrounds = require('./backgrounds');
 const { itemShop } = require('./shop');
+const { gameUpdates, storeLinks } = require('./game-updates');
 const { epicReport } = require('./epic-report');
 const { recordDays, forgetChange } = require('./days');
 
@@ -70,7 +71,7 @@ const frame = () => {
   return { max: full || win.isMaximized() || same(s.workArea), full, light: wallpaper(), effects };
 };
 
-let win, db, tray, tracker, updates, quitting = false, expectGameUntil = 0;
+let win, db, tray, tracker, updates, news, quitting = false, expectGameUntil = 0;
 let fortnite;
 const theShop = () => (fortnite ||= itemShop({ dir: path.join(app.getPath('userData'), 'shop'), fetch: (...a) => net.fetch(...a) }));
 const pictures = () => path.join(app.getPath('userData'), 'backgrounds');
@@ -87,11 +88,15 @@ else {
 
 function start() {
   db = new JsonStore(path.join(app.getPath('userData'), RENAMED ? 'spindle.json' : 'headquarters.json'),
-    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, genres: {}, folders: [], log: { days: {}, seen: {} } });
+    { games: [], stores: {}, manual: [], user: {}, ui: null, steamKey: null, scannedAt: 0, bounds: null, art: {}, genres: {}, latest: {}, told: {}, folders: [], log: { days: {}, seen: {} } });
   // Spelled the British way until 0.9.1.
   for (const k of Object.values(db.data.genres)) k.list = k.list.map((x) => (x === 'Tower defence' ? 'Tower defense' : x));
   backgrounds.prune(pictures(), db.data.ui);
   Menu.setApplicationMenu(null);
+  if (process.platform === 'win32') app.setAppUserModelId('local.headquarters.launcher'); // so Windows shows notifications under the app's name
+  news = gameUpdates({ memory: db.data.latest, fetch: (...a) => net.fetch(...a) });
+  news.look(allGames());
+  setInterval(() => checkGames().catch(() => {}), 3 * 60 * 60_000);
   protocol.handle('cover', serveCover);
 
   win = new BrowserWindow({
@@ -123,6 +128,10 @@ function start() {
     win.on('focus', checkEffects);
     const paperWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(paperWatch); else if (win.isVisible() && !win.isMinimized()) tell(); }, 3000);
   }
+  // Coming back from a store's app: see whether the update is done.
+  const reread = () => { if (news.look(allGames())) push(); };
+  win.on('focus', reread);
+  const updateWatch = setInterval(() => { if (win.isDestroyed()) clearInterval(updateWatch); else if (win.isVisible() && allGames().some((g) => news.of(g))) reread(); }, 30_000);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('before-input-event', (_e, i) => {
@@ -174,10 +183,10 @@ const find = (id) => {
 /** What the UI gets: no launch commands or keys, just what it displays. */
 function snapshot() {
   return {
-    games: allGames().map(({ launch, install, cover, epic, exes, ...g }) => {
+    games: allGames().map(({ launch, install, cover, epic, exes, manifest, ...g }) => {
       const { trackedMs = 0, baseMinutes = 0, ...u } = db.data.user[g.id] || {};
       const storeMinutes = g.playMinutes;
-      return { ...g, ...u, name: u.name || g.name, originalName: g.name, canInstall: !!install,
+      return { ...g, ...u, update: news?.of(g) || null, versionKnown: !!news?.known(g), name: u.name || g.name, originalName: g.name, canInstall: !!install,
         genres: u.genres || db.data.genres[g.id]?.list || [], ownGenres: !!u.genres,
         lastPlayed: Math.max(g.lastPlayed || 0, u.lastPlayed || 0),
         // The store's own total wins unless Headquarters has counted more.
@@ -186,6 +195,7 @@ function snapshot() {
         cover: cover || u.coverV || db.data.art[g.id]?.url ? `cover://g/${encodeURIComponent(g.id)}?v=${u.coverV || db.data.art[g.id]?.at || 0}` : null };
     }),
     stores: db.data.stores, folders: allFolders(db.data), days: db.data.log.days, scannedAt: db.data.scannedAt, hasSteamKey: !!db.data.steamKey,
+    gameCheck: news ? { ...news.status } : { at: 0, checking: false, failed: [] },
     app: { version: app.getVersion(), state: updates?.status.state, next: updates?.status.version },
   };
 }
@@ -211,10 +221,40 @@ function scan() {
     recordDays(db.data.log, snapshot().games);
     db.save();
     watchGames().catch(() => {});
+    checkGames().catch(() => {});
     fillCovers().catch(() => {});
     fillGenres().catch(() => {});
     return snapshot();
   })().finally(() => { scanning = null; }));
+}
+
+// ---------- updates for games ----------
+/** Compare installed games with their stores, and say so once for each new version. */
+async function checkGames(force = false) {
+  const going = news.check(allGames(), force);
+  push();
+  await going;
+  const have = new Set(allGames().map((g) => g.id));
+  for (const k of Object.keys(db.data.latest)) if (!have.has(k)) delete db.data.latest[k];
+  const fresh = snapshot().games.filter((g) => g.update && !g.hidden && db.data.told[g.id] !== g.update.build);
+  for (const g of fresh) db.data.told[g.id] = g.update.build;
+  db.save(); push();
+  if (fresh.length && !win.isDestroyed() && !win.isFocused() && Notification.isSupported()) {
+    const names = fresh.slice(0, 3).map((g) => g.name).join(', ');
+    const n = new Notification({ title: fresh.length === 1 ? `${fresh[0].name} has an update` : `${fresh.length} games have updates`, body: fresh.length === 1 ? 'Open Headquarters to go to its store.' : `${names}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`, icon: ICON });
+    n.on('click', () => { showWindow(); win.webContents.send('goto', 'updates'); });
+    n.show();
+  }
+}
+/** Bring up a store's own app, on the game's page where the store allows it. */
+async function openStore(store, id) {
+  const g = id ? find(id) : null;
+  if (g) store = g.store;
+  for (const url of storeLinks(store, g)) if (process.platform !== 'win32' || store === 'xbox' || app.getApplicationNameForProtocol(url)) return shell.openExternal(url);
+  // Battle.net can also be started from its file.
+  const exe = store === 'battlenet' && allGames().find((x) => x.store === 'battlenet')?.launch?.exe;
+  if (exe) return run({ exe });
+  throw new Error(store === 'gog' ? 'GOG Galaxy isn’t installed. Download the new version from your library on gog.com.' : 'That store’s app wasn’t found on this PC. Open it from the Start menu.');
 }
 
 // ---------- launching ----------
@@ -431,6 +471,8 @@ handle('epicReport', () => {
   clipboard.writeText(text);
   return text;
 });
+handle('checkGames', async () => { await checkGames(true); return snapshot(); });
+handle('openStore', async (store, id) => { await openStore(store, id); });
 handle('shop', (force) => theShop().get(!!force));
 handle('openShop', () => shell.openExternal('https://www.fortnite.com/item-shop'));
 handle('openKeyPage', () => shell.openExternal('https://steamcommunity.com/dev/apikey'));
