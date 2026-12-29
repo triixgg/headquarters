@@ -257,6 +257,15 @@ test('item shop: Festival items are left out; the rest of the real answer shape 
   await assert.rejects(itemShop({ dir: `${dir}2`, fetch, now: () => clock }).get(), /internet connection/);
 });
 
+test('themes: a picture can fill the window, and text colors are optional and checked', () => {
+  const { fillsWindow, menuInk } = require('../ui/theme'), pic = 'data:image/png;base64,AA==', old = normalizeTheme({ behind: 'desktop', bgImage: pic });
+  assert.deepEqual([old.bgArea, old.textColors], ['panel', { menu: '', heading: '', small: '' }], 'saved themes look the same as before');
+  assert.equal(fillsWindow(old), false); assert.equal(fillsWindow(normalizeTheme({ ...old, bgArea: 'window' })), true); assert.equal(fillsWindow(normalizeTheme({ bgArea: 'window' })), false, 'only with a picture');
+  const t = normalizeTheme({ bgArea: 'nope', textColors: { menu: '#ff8800', heading: 'red;}', extra: '#000000' } });
+  assert.deepEqual([t.bgArea, t.textColors, menuInk(t), menuInk(old)], ['panel', { menu: '#ff8800', heading: '', small: '' }, '#ff8800', old.colors.text]);
+  assert.ok(textContrast(normalizeTheme({ textColors: { small: '#111111' } })) < 4.5, 'an unreadable choice is noticed');
+});
+
 test('game updates: installed builds are compared with each store, and nothing is guessed', async () => {
   const { gameUpdates, storeLinks } = require('../src/game-updates'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-'));
   const file = (p, s) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };

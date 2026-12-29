@@ -152,6 +152,10 @@ body[data-shell=window][data-material=solid]:is([data-bg=scene],[data-bg=photo])
 :is(#main,#panel,dialog)::-webkit-scrollbar-track{margin-block:calc(var(--radius) + 6px)}
 :is(#main,#panel,dialog)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:9px;background:color-mix(in srgb,var(--text) 30%,transparent) padding-box}
 :is(#main,#panel,dialog)::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--text) 50%,transparent)}
+/* Glass: the picture shows through the top bar as well. */
+body[data-shell=window]:is([data-material=frosted],[data-material=liquid]):is([data-bg=scene],[data-bg=photo]) #main{--glass-bar:color-mix(in srgb,var(--bg) calc(var(--tint) + 26%),transparent)}
+body[data-shell=window]:is([data-material=frosted],[data-material=liquid]):is([data-bg=scene],[data-bg=photo]) #main::-webkit-scrollbar{--bar:var(--glass-bar)}
+body[data-shell=window]:is([data-material=frosted],[data-material=liquid]):is([data-bg=scene],[data-bg=photo]) #main>.bar{background:var(--glass-bar)}
 body[data-shell=window][data-material=solid]:is([data-bg=scene],[data-bg=photo]) #main>.bar{background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(16px)}
 @container main (max-width:58rem){.bar .btn.main{font-size:0;gap:0;padding:.5rem .65rem;padding-block:calc((1.45*var(--text-size) + 1rem - 1.1rem)/2)}.bar .btn.main .icon{width:1.1rem;height:1.1rem}.bar{gap:.45rem}.bar .find{flex:1 1 5.5rem;max-width:17rem;min-width:5.5rem}.bar select{max-width:6.8rem}}
 body[data-nav=hidden] .bar .btn.main{font-size:0;gap:0;padding:.5rem .65rem;padding-block:calc((1.45*var(--text-size) + 1rem - 1.1rem)/2)}
@@ -387,10 +391,16 @@ body[data-behind=desktop] #backdrop{display:none}
 body[data-behind=desktop]{--muted:color-mix(in srgb,var(--text) 88%,var(--bg))}
 body[data-behind=desktop]::before{content:"";position:fixed;inset:0;z-index:-1;background:color-mix(in srgb,var(--bg) var(--desk-tint),transparent)!important}
 /* a soft edge in the theme's dark or light, so the menu stays readable on any wallpaper */
-body[data-behind=desktop] #nav{text-shadow:0 0 2px var(--bg),0 0 7px var(--bg),0 0 14px var(--bg)}
-body[data-behind=desktop] #nav button[aria-current]{text-shadow:none}
-body[data-behind=desktop] #nav :is(button:not([aria-current]) .icon,.word){filter:drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 4px var(--bg))}
-body[data-behind=desktop] #nav button.me{background:color-mix(in srgb,var(--bg) 45%,transparent)}
+body:is([data-behind=desktop],[data-bg=photo]) #nav{text-shadow:0 0 2px var(--halo),0 0 7px var(--halo),0 0 14px var(--halo)}
+body #nav button:is([aria-current],.update){text-shadow:none}
+body:is([data-behind=desktop],[data-bg=photo]) #nav :is(button:not([aria-current]) .icon,.word){filter:drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 4px var(--halo))}
+body:is([data-behind=desktop],[data-bg=photo]) #nav button.me{background:color-mix(in srgb,var(--halo) 45%,transparent)}
+/* text colors picked by the user */
+body{--logo:var(--text)}.tile-logo{color:var(--logo)}
+h1,h2,h3{color:var(--head-text,inherit)}
+body[data-smalltext=true],body[data-smalltext=true] #main{--muted:var(--small-text)!important}
+body[data-menutext=true] #nav{--text:var(--menu-text);--muted:color-mix(in srgb,var(--menu-text) 88%,var(--halo));--line:color-mix(in srgb,var(--menu-text) 22%,transparent);color:var(--text)}
+.reset{display:flex;align-items:center;gap:.5rem}.reset .btn{padding:.3rem .6rem;font-size:.87rem}
 
 /* floating menu and panels */
 body[data-floating=true]{--edge:14px;--pane:clamp(4px,var(--radius),26px)}

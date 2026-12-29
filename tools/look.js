@@ -110,6 +110,14 @@ app.whenReady().then(async () => {
     const one = await area(); await wait(600); const two = await area(); say('own background', n, await seen(), 'moves', !one.equals(two)); await shot(`own-${n}`);
   }
   say('saved as', await js('ui.theme.bgImage'), 'export', await js(`api.backgroundData(ui.theme.bgImage).then((r)=>String(r.value||r.error).slice(0,30))`)); await js(`openPanel('customize')`);
+  // A picture behind the whole window, with its own menu text color.
+  const photo = await js(`(()=>{const c=document.createElement('canvas');c.width=1600;c.height=1000;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,1600,1000);g.addColorStop(0,'#f7d774');g.addColorStop(.5,'#d9577a');g.addColorStop(1,'#27408b');x.fillStyle=g;x.fillRect(0,0,1600,1000);for(let i=0;i<40;i++){x.fillStyle='rgba(255,255,255,.25)';x.beginPath();x.arc(i*137%1600,i*211%1000,20+i*3,0,7);x.fill()}return c.toDataURL('image/png')})()`);
+  win.setBounds({ x: 10, y: 5, width: 1004, height: 710 });
+  const whole = (area, more = '') => js(`undo.length=0;ui.theme=normalizeTheme({...PRESETS[0],behind:'desktop',bgImage:${JSON.stringify(photo)},bgDim:20,bgArea:'${area}'});${more};applyTheme(ui.theme);state.panel=null;document.querySelector('#panel').hidden=true;go('all')`);
+  const size = () => js(`(()=>{const r=document.querySelector('#bg').getBoundingClientRect();return [r.width,r.height,innerWidth,innerHeight,document.body.dataset.behind].join()})()`);
+  await whole('panel'); await wait(1000); say('picture in panel', await size()); await shot('fill-1');
+  await whole('window', `ui.theme.material='liquid';ui.theme.textColors.menu='#fff2a8'`); await wait(1200); say('picture in window', await size(), await js(`getComputedStyle(document.querySelector('#nav button:not([aria-current])')).color`)); await shot('fill-2');
+  await js(`ui.theme.textColors={menu:'#101418',heading:'#ffd84d',small:'#a8ffce'};applyTheme(ui.theme);openPanel('customize');document.querySelectorAll('#panel details').forEach((d)=>{d.open=['Background','Text colors'].includes(d.dataset.k)})`); await wait(1000); await shot('fill-3'); await js(`openPanel('customize')`);
   // Updates for games, from the real stores.
   win.setBounds({ x: 10, y: 5, width: 1004, height: 710 }); await js(`undo.length=0;ui.theme=normalizeTheme(PRESETS[0]);applyTheme(ui.theme);go('updates')`);
   for (let i = 0; i < 60 && !(await js('state.gameCheck.at>0&&!state.gameCheck.checking')); i++) await wait(500);

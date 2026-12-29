@@ -108,14 +108,15 @@ let glassTheme = null;
 const calm = matchMedia('(prefers-reduced-transparency: reduce)');
 function dress(el) {
   const t = glassTheme;
-  if (!t || t.material === 'solid' || (t.shell === 'window' && el.id === 'nav') || (t.shell === 'window' && el.matches('.bar')) || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
+  if (!t || t.material === 'solid' || (t.shell === 'window' && el.id === 'nav') || (t.shell === 'window' && el.matches('.bar') && !t.bgImage && t.scene === 'none') || calm.matches) { el.style.removeProperty('backdrop-filter'); return; }
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return;
   const dark = lum(t.colors.bg) < 0.25;
   // Pull what's behind toward the theme's light or dark side, so text stays readable over any cover.
   const tone = dark ? 'saturate(1.5) brightness(.62)' : 'saturate(1.35) contrast(.62) brightness(1.28)';
-  const lens = t.material === 'liquid' && t.glassBend ? `url(#${lensFor(w, h, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0), t.glassBend * 1.6)}) ` : '';
-  el.style.setProperty('backdrop-filter', `${lens}blur(${t.glassBlur + (el.matches('#panel,#details') ? 16 : 0)}px) ${tone}`);
+  const strip = t.shell === 'window' && el.matches('.bar'); // too thin to bend: sharp edges would show through
+  const lens = t.material === 'liquid' && t.glassBend && !strip ? `url(#${lensFor(w, h, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0), t.glassBend * 1.6)}) ` : '';
+  el.style.setProperty('backdrop-filter', `${lens}blur(${strip ? Math.max(t.glassBlur, 16) : t.glassBlur + (el.matches('#panel,#details') ? 16 : 0)}px) ${tone}`);
 }
 const glassWatch = new ResizeObserver((list) => { for (const e of list) dress(e.target); });
 const glassPanes = () => document.querySelectorAll('#nav,#panel,#details,.bar');

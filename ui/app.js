@@ -466,9 +466,15 @@ function stepBack() {
 function resetTheme() { useTheme(BASE); toast('Look reset. Undo brings your theme back.'); }
 
 function customizePanel() {
-  const t = ui.theme, clear = api.seeThrough && t.shell === 'window' && t.behind === 'desktop';
+  const t = ui.theme, clear = api.seeThrough && t.shell === 'window' && t.behind === 'desktop' && !fillsWindow(t);
   const opt = (label, ...c) => h('label', { class: 'opt' }, h('span', {}, label), ...c);
   const color = (g, k, label) => opt(label, h('input', { type: 'color', value: t[g][k], oninput: (e) => { edit(`${g}.${k}`, (x) => { x[g][k] = e.target.value; }, false); note(); } }));
+  // A text color of its own for one place. Until one is picked it shows, and follows, the general color.
+  const ownInk = (k, label, now) => {
+    const set = t.textColors[k];
+    const back = btn('Reset', () => { edit(`ink ${Math.random()}`, (x) => { x.textColors[k] = ''; }, false); renderPanel(); }, { hidden: !set, 'aria-label': `Reset the color of: ${label}` });
+    return h('div', { class: 'opt' }, h('span', {}, label), h('span', { class: 'reset' }, back, h('input', { type: 'color', 'aria-label': label, value: set || now, oninput: (e) => { back.hidden = false; edit(`ink ${k}`, (x) => { x.textColors[k] = e.target.value; }, false); note(); } })));
+  };
   const range = (k, label, unit = 'px', show = (v) => `${v}${unit}`) => {
     const out = h('output', {}, show(t[k]));
     return h('label', { class: 'opt' }, h('span', {}, label, ' ', out), h('input', { type: 'range', min: String(RANGES[k][0]), max: String(RANGES[k][1]), value: String(t[k]), oninput: (e) => { out.textContent = show(+e.target.value); edit(k, (x) => { x[k] = +e.target.value; }, false); } }));
@@ -515,7 +521,8 @@ function customizePanel() {
   const background = () => [
     t.bgImage ? h('div', { class: 'bg-now' }, isVideo(t.bgImage) ? h('video', { src: t.bgImage, muted: true, loop: true, autoplay: true }) : h('img', { src: t.bgImage, alt: 'Your background' })) : null,
     h('div', { class: 'btns' }, h('button', { class: `btn${t.bgImage ? '' : ' main'}`, type: 'button', onclick: choosePicture }, t.bgImage ? 'Change picture' : 'Use your own picture'), t.bgImage ? btn('Remove', () => { edit(`bg ${Math.random()}`, (x) => { x.bgImage = ''; }); renderPanel(); }) : null),
-    h('p', { class: 'muted', style: { margin: 0 } }, 'Shows behind your games. PNG, JPG, WebP, animated GIF, and MP4 or WebM video without sound.'),
+    h('p', { class: 'muted', style: { margin: 0 } }, 'PNG, JPG, WebP, animated GIF, and MP4 or WebM video without sound.'),
+    t.bgImage && t.shell === 'window' && (api.seeThrough || api.demo) ? opt('Where it shows', select(fillsWindow(t) ? 'window' : 'panel', CHOICES.bgArea, (v) => { edit('bgArea', (x) => { x.bgArea = v; if (v === 'panel') x.behind = 'desktop'; }); renderPanel(); })) : null,
     t.bgImage ? choice('bgFit', 'Size') : null,
     t.bgImage || (t.shell === 'window' && t.scene !== 'none') ? [range(t.bgImage ? 'bgDim' : 'sceneDim', 'Tint', '%'), range('bgBlur', 'Blur')] : null,
     ...(t.bgImage ? [] : [choice('scene', 'Or painted'), ...(t.scene === 'none' ? [] : [color('sceneColors', 'a', 'First color'), color('sceneColors', 'b', 'Second color'), color('sceneColors', 'c', 'Third color')])]),
@@ -575,8 +582,10 @@ function customizePanel() {
       choice('material', clear ? 'Panels' : 'Surface'), t.material === 'solid' && (clear || t.shell === 'open' || t.scene === 'none' || t.bgImage) ? null : [range('glassTint', clear ? 'Panel tint' : 'Tint', '%'), range('glassBlur', clear ? 'Panel blur' : 'Blur')], t.material === 'liquid' ? range('glassBend', 'Edge bend', '%') : null, t.material === 'solid' ? null : range('glassShine', 'Shine', '%'),
       opt('Floating panels', h('input', { type: 'checkbox', checked: t.floating, onchange: (e) => edit('floating', (x) => { x.floating = e.target.checked; }) })),
       h('p', { class: 'muted', style: { margin: 0 } }, t.material === 'solid' ? 'Choose Frosted or Liquid glass to see through panels and pop-ups as well.' : 'If scrolling stutters, use Frosted or Solid.')),
-    group('Colors', false, warn, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'text', 'Text'), color('colors', 'accent', 'Accent')),
-    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough ? choice('behind', 'Behind the menu') : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
+    group('Text colors', true, color('colors', 'text', 'All text'), ownInk('menu', t.nav === 'left' ? 'Left menu' : 'Menu', t.colors.text), ownInk('heading', 'Headings', t.colors.text), ownInk('small', 'Small gray text', mix(t.colors.text, t.colors.bg, 0.2)), warn,
+      h('p', { class: 'muted', style: { margin: 0 } }, 'The last three follow All text until you pick a color for them.')),
+    group('Colors', false, color('colors', 'bg', 'Background'), color('colors', 'surface', 'Panels'), color('colors', 'accent', 'Accent')),
+    group('Layout', false, choice('shell', 'Window'), t.shell === 'window' && api.seeThrough && !t.bgImage ? choice('behind', 'Behind the menu') : null, choice('nav', 'Menu'), range('navWidth', 'Menu width'), range('contentPad', 'Edge spacing'), range('contentMax', 'Page width', 'px', (v) => (v < 400 ? 'Full' : `${v}px`))),
     group('Covers', false, range('cardSize', 'Cover size'), choice('ratio', 'Shape'), range('gap', 'Spacing'), range('radius', 'Corner size'), choice('corners', 'Corner shape'), choice('titles', 'Titles'), choice('storeMark', 'Store mark'), choice('hover', 'On hover'), choice('click', 'Clicking a game'),
       opt('Dim uninstalled', h('input', { type: 'checkbox', checked: t.dimUninstalled, onchange: (e) => edit('dimU', (x) => { x.dimUninstalled = e.target.checked; }) }))),
     group('Text', false, font('headFont', 'Heading font'), range('headWeight', 'Weight', ''), range('headStretch', 'Width', '%'), font('bodyFont', 'Body font'), range('textSize', 'Text size'), h('p', { class: 'muted', style: { margin: 0 } }, 'Any font installed on this PC works. Type its name.')),

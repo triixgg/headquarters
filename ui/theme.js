@@ -13,7 +13,8 @@ const BASE = {
   contentPad: 26, contentMax: 0, dimUninstalled: true,
   material: 'solid', floating: false, glassTint: 24, glassBlur: 14, glassBend: 45, glassShine: 60,
   scene: 'desert', sceneColors: { a: '#2b6c92', b: '#a83c0c', c: '#4d0d08' },
-  bgImage: '', bgDim: 60, bgBlur: 0, sceneDim: 25, bgFit: 'fill',
+  bgImage: '', bgDim: 60, bgBlur: 0, sceneDim: 25, bgFit: 'fill', bgArea: 'panel',
+  textColors: { menu: '', heading: '', small: '' }, // empty: follows colors.text
   sections: [
     { title: 'Totals', source: 'all', view: 'stats', limit: 0 },
     { title: 'Hours per day', source: 'all', view: 'days', limit: 0 },
@@ -71,7 +72,8 @@ const CHOICES = {
   click: { details: 'Shows details', play: 'Starts it' },
   material: { solid: 'Solid', frosted: 'Frosted glass', liquid: 'Liquid glass' },
   scene: { none: 'Plain', aurora: 'Aurora', orbs: 'Orbs', dunes: 'Dunes', bands: 'Bands', contours: 'Contours', slash: 'Slash', mesh: 'Glow', desert: 'Desert', peaks: 'Mountains', silk: 'Silk' },
-  bgFit: { fill: 'Fill the panel', fit: 'Show all of it', stretch: 'Stretch' },
+  bgArea: { panel: 'Main panel', window: 'Whole window' },
+  bgFit: { fill: 'Fill the space', fit: 'Show all of it', stretch: 'Stretch' },
   shell: { window: 'Rounded panel', open: 'Edge to edge' },
   behind: { desktop: 'My desktop', painted: 'Theme wallpaper' },
   corners: { round: 'Rounded', cut: 'Cut off' },
@@ -89,8 +91,11 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp = (n, [a, b]) => Math.min(b, Math.max(a, n));
 
-/** Lowest contrast between text and anything it can sit on directly. */
-const textContrast = (t) => Math.min(...[t.colors.bg, t.colors.surface, ...(t.scene === 'none' || t.bgImage ? [] : Object.values(t.sceneColors))].map((c) => contrast(t.colors.text, c)));
+/** True when the user's own picture runs behind the menu and the edges too, in place of the desktop. */
+const fillsWindow = (t) => !!t.bgImage && (t.bgArea === 'window' || t.behind === 'painted' || t.shell === 'open');
+const menuInk = (t) => t.textColors.menu || t.colors.text;
+/** Lowest contrast between text and anything it can sit on directly. The menu's own color is left out: it sits on the desktop or a picture. */
+const textContrast = (t) => Math.min(...[t.colors.text, t.textColors?.heading, t.textColors?.small].filter(Boolean).flatMap((ink) => [t.colors.bg, t.colors.surface, ...(t.scene === 'none' || t.bgImage ? [] : Object.values(t.sceneColors))].map((c) => contrast(ink, c))));
 
 /** Fill gaps from the base theme and drop anything malformed, so any imported file is safe to apply. */
 function normalizeTheme(t) {
@@ -99,8 +104,9 @@ function normalizeTheme(t) {
   for (const k of ['name', 'headFont', 'bodyFont', 'css']) if (typeof t[k] === 'string') out[k] = t[k];
   out.name = out.name.slice(0, 60) || 'Untitled';
   for (const g of ['colors', 'storeColors', 'sceneColors']) for (const k in out[g]) if (HEX.test(t[g]?.[k])) out[g][k] = t[g][k];
+  for (const k in out.textColors) if (HEX.test(t.textColors?.[k])) out.textColors[k] = t.textColors[k];
   for (const k in RANGES) if (Number.isFinite(t[k])) out[k] = clamp(t[k], RANGES[k]);
-  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind', 'bgFit']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
+  for (const k of ['nav', 'ratio', 'titles', 'storeMark', 'hover', 'click', 'material', 'scene', 'corners', 'shell', 'behind', 'bgFit', 'bgArea']) if (Object.hasOwn(CHOICES[k], t[k])) out[k] = t[k];
   if (!('shell' in t) && 'css' in t) out.shell = 'open'; // saved before 0.7, when every theme was edge to edge
   if (!('behind' in t) && t.bgImage) out.behind = 'painted'; // a picture picked before 0.8 keeps showing
   out.deskBlur = t.deskBlur === true || t.deskBlur > 0; // a number of pixels in 0.9
@@ -156,10 +162,12 @@ const fontStack = (f, fallback) => `"${f.replace(/["\\;{}]/g, '')}", ${fallback}
 let deskLight = null; // how dark and light the desktop wallpaper is, when known
 /** The theme's tint, raised only as far as the menu text needs on this wallpaper. */
 function deskTintFor(t, light) {
-  if (!t.deskAuto || !light) return t.deskTint;
-  const gray = light[lum(t.colors.text) > 0.4 ? 1 : 0], hex = `#${Math.round(gray * 255).toString(16).padStart(2, '0').repeat(3)}`;
+  const ink = menuInk(t);
+  // More tint can't help a text color that is close to the tint itself.
+  if (!t.deskAuto || !light || contrast(ink, t.colors.bg) < 4.5) return t.deskTint;
+  const gray = light[lum(ink) > 0.4 ? 1 : 0], hex = `#${Math.round(gray * 255).toString(16).padStart(2, '0').repeat(3)}`;
   let tint = t.deskTint;
-  while (tint < 85 && contrast(t.colors.text, mix(hex, t.colors.bg, tint / 100)) < 4.5) tint += 5;
+  while (tint < 85 && contrast(ink, mix(hex, t.colors.bg, tint / 100)) < 4.5) tint += 5;
   return tint;
 }
 let shown = '';
@@ -184,6 +192,10 @@ function applyTheme(t) {
   const r = document.documentElement, set = (k, v) => r.style.setProperty(`--${k}`, v);
   for (const k in t.colors) set(k, t.colors[k]);
   set('on-accent', inkOn(t.colors.accent));
+  const own = (k, v) => (v ? set(k, v) : r.style.removeProperty(`--${k}`)), ink = menuInk(t);
+  own('menu-text', t.textColors.menu); own('head-text', t.textColors.heading); own('small-text', t.textColors.small);
+  // The soft edge round menu text: the theme's background, or plain black or white if that is too close to the text.
+  set('halo', contrast(ink, t.colors.bg) >= 3 ? t.colors.bg : contrast(ink, '#000000') > contrast(ink, '#ffffff') ? '#000000' : '#ffffff');
   for (const k in t.storeColors) { set(`store-${k}`, t.storeColors[k]); }
   set('head-font', fontStack(t.headFont, '"Segoe UI", "Open Sans", sans-serif'));
   set('body-font', fontStack(t.bodyFont, '"Segoe UI", "Open Sans", system-ui, sans-serif'));
@@ -199,10 +211,10 @@ function applyTheme(t) {
   set('desk-tint', `${deskTintFor(t, deskLight)}%`);
   set('tint', `${t.glassTint}%`); set('glass-blur', `${t.glassBlur}px`); set('shine', t.glassShine / 100);
   r.style.colorScheme = lum(t.colors.bg) < 0.25 ? 'dark' : 'light';
-  Object.assign(document.body.dataset, { shell: t.shell, behind: window.headquarters?.seeThrough && t.shell === 'window' ? t.behind : 'painted', nav: t.nav, titles: t.titles, storemark: t.storeMark, hover: t.hover, dim: t.dimUninstalled, bg: t.bgImage ? 'photo' : t.scene === 'none' ? 'none' : 'scene', material: t.material, floating: t.floating });
+  Object.assign(document.body.dataset, { shell: t.shell, behind: window.headquarters?.seeThrough && t.shell === 'window' && !fillsWindow(t) ? t.behind : 'painted', menutext: !!t.textColors.menu, smalltext: !!t.textColors.small, nav: t.nav, titles: t.titles, storemark: t.storeMark, hover: t.hover, dim: t.dimUninstalled, bg: t.bgImage ? 'photo' : t.scene === 'none' ? 'none' : 'scene', material: t.material, floating: t.floating });
   document.getElementById('custom-css').textContent = t.css;
-  window.headquarters?.look?.({ symbol: t.colors.text, blur: t.deskBlur && document.body.dataset.behind === 'desktop' });
+  window.headquarters?.look?.({ symbol: ink, blur: t.deskBlur && document.body.dataset.behind === 'desktop' });
   dressAll(t);
   showPicture(t);
 }
-if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn };
+if (typeof module !== 'undefined') module.exports = { BASE, PRESETS, HOMES, CHOICES, loadLook, normalizeTheme, contrast, textContrast, inkOn, fillsWindow, menuInk };
